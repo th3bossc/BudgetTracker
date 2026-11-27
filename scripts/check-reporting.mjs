@@ -47,3 +47,8 @@ for(const timezone of ["Asia/Kolkata","America/New_York"]){
     assert.ok(upcoming.length && upcoming.every(date=>date.getHours()===9 && date.getMinutes()===15));
 }
 console.log("Passed reminder permission denial, paused and signed-out states, stale account taps and local delivery hour across timezone changes.");
+const {statementCycle}=await import("../utils/card-statement.ts");
+const signed=[{key:"prior",day:"2024-01-15",amount:900},{key:"charge",day:"2024-02-12",amount:1200},{key:"payment",day:"2024-02-15",amount:-500},{key:"legacy",day:"2024-02",amount:-100}];
+const cycle=statementCycle("2024-02-01","2024-02-29",signed,new Map([["2023-12",50]]));
+assert.deepEqual([cycle.opening,cycle.charges,cycle.credits,cycle.closing,cycle.partial],[950,1200,600,1550,false]);
+assert.equal(statementCycle("2024-02-02","2024-02-29",signed,new Map()).partial,true);

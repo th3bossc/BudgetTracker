@@ -157,7 +157,7 @@ export const useCreditCardData = (monthKey?: string) => {
     return {
         loading: loading || archive.pending, archiveError:archive.error, archiveReports:archive.reports,
         creditCards,
-        visibleCreditCards, expenses, investments,
+        visibleCreditCards, expenses, investments, ious,
         payments,
         paymentsByBankAccountId,
         monthlyPaymentsByBankAccountId,

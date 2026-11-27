@@ -83,7 +83,7 @@ try {
   await page.getByRole("button",{name:"Save Budgets for 2024-02"}).waitFor({state:"hidden"});
   assert.equal((await store.get("paymentChannelBudgets","card")).fields.amount.integerValue,"1800");
   await go("/account/card?kind=card");
-  await see(/Calculated charges.*1,200/);
+  await see(/Calculated charges.*1,200/);await see(/Opening.*0.00.*Credits.*500.00.*Closing.*700.00/);
   await page.getByRole("textbox").last().fill("1200");
   await click("Finalize statement");
   await see(/remaining.*1,200/);

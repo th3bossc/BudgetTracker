@@ -127,7 +127,8 @@ function Card({ id }: { id: string }) {
                 Record card payment
             </Button>
             <Statements
-                compactedMonths={[...cards.archiveReports.keys()]}
+                archiveReports={cards.archiveReports}
+                ious={cards.ious}
                 card={card}
                 expenses={cards.expenses}
                 investments={cards.investments}
