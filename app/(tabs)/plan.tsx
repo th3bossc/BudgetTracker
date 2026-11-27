@@ -50,46 +50,48 @@ function Limits({
                     ? "Edit budgets"
                     : "Set budgets"}
             </Button>
-            {rows.map((row) => (
-                <View key={row.id} style={{ gap: 8 }}>
-                    <Text variant="titleMedium">{row.name}</Text>
-                    <Text>
-                        {formatCurrency(row.used)} spent ·{" "}
-                        {row.budget
-                            ? formatCurrency(row.budget) + " limit"
-                            : "No limit set"}
-                    </Text>
-                    {row.budget > 0 && (
-                        <>
-                            <ProgressBar
-                                progress={Math.min(
-                                    1,
-                                    Math.max(0, row.used / row.budget),
-                                )}
-                                color={
-                                    row.used > row.budget
-                                        ? colors.error
-                                        : colors.primary
-                                }
-                            />
-                            <Text variant="bodySmall">
-                                {formatCurrency(
-                                    Math.abs(row.budget - row.used),
-                                )}{" "}
-                                {row.used > row.budget
-                                    ? "over budget"
-                                    : "remaining"}
-                            </Text>
-                        </>
-                    )}
-                    {row.pending > 0 && (
+            {rows.map((row) => {
+                const progress = row.budget > 0 ? Math.min(1, Math.max(0, row.used / row.budget)) : 0;
+                return (
+                    <View key={row.id} style={{ gap: 8 }}>
+                        <Text variant="titleMedium">{row.name}</Text>
                         <Text>
-                            Pending recovery {formatCurrency(row.pending)}
+                            {formatCurrency(row.used)} spent ·{" "}
+                            {row.budget
+                                ? formatCurrency(row.budget) + " limit"
+                                : "No limit set"}
                         </Text>
-                    )}
-                    <Divider />
-                </View>
-            ))}
+                        {row.budget > 0 && (
+                            <>
+                                <View style={{ height: 4, flexShrink: 0, width: "100%" }}>
+                                    <ProgressBar
+                                        progress={progress}
+                                        accessibilityLabel={row.name + " budget used"}
+                                        aria-valuemin={0}
+                                        aria-valuemax={100}
+                                        aria-valuenow={Math.round(100 * progress)}
+                                        color={row.used > row.budget ? colors.error : colors.primary}
+                                    />
+                                </View>
+                                <Text variant="bodySmall">
+                                    {formatCurrency(
+                                        Math.abs(row.budget - row.used),
+                                    )}{" "}
+                                    {row.used > row.budget
+                                        ? "over budget"
+                                        : "remaining"}
+                                </Text>
+                            </>
+                        )}
+                        {row.pending > 0 && (
+                            <Text>
+                                Pending recovery {formatCurrency(row.pending)}
+                            </Text>
+                        )}
+                        <Divider />
+                    </View>
+                );
+            })}
         </>
     );
 }

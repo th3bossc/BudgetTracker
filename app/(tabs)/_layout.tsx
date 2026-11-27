@@ -1,3 +1,4 @@
+import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import Loading from "@/components/common/loading";
 import { useAuth } from "@/hooks/use-auth";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
@@ -5,6 +6,7 @@ import { Redirect, Tabs } from "expo-router";
 import { useTheme } from "react-native-paper";
 
 export default function TabLayout() {
+    const reducedMotion = useReducedMotion();
     const theme = useTheme();
     const { loading, user } = useAuth();
 
@@ -20,6 +22,9 @@ export default function TabLayout() {
         <Tabs
             screenOptions={{
                 headerShown: false,
+                animation: reducedMotion ? "none" : "fade",
+                transitionSpec: reducedMotion ? undefined : { animation: "timing", config: { duration: 150 } },
+                sceneStyle: { backgroundColor: theme.colors.background },
 
                 tabBarActiveTintColor: theme.colors.primary,
                 tabBarInactiveTintColor: theme.colors.onSurfaceVariant,

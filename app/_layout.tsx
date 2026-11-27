@@ -1,3 +1,5 @@
+import { WebRouteFade } from "@/components/common/web-route-fade";
+import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { useAuth } from "@/hooks/use-auth";
 import Loading from "@/components/common/loading";
 import { AuthProvider } from "@/providers/auth-provider";
@@ -26,13 +28,16 @@ const darkTheme = { ...MD3DarkTheme, ...PaperThemes.dark, fonts };
 
 registerTranslation('en', DATE_PICKER_TRANSLATIONS.en)
 
+const webScreenLayout = ({ children }: { children: React.ReactNode }) => <WebRouteFade>{children}</WebRouteFade>;
+
 function AppRoutes() {
+  const reducedMotion = useReducedMotion();
   const { colors } = useTheme();
   const {user, loading} = useAuth();
   const [route] = useSegments();
   if (loading) return <Loading />;
   if (!user && route && !["login", "register", "oauthredirect"].includes(route)) return <Redirect href="/login" />;
-  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }} />;
+  return <Stack screenLayout={Platform.OS === "web" ? webScreenLayout : undefined} screenOptions={{ headerShown: false, animation: reducedMotion ? "none" : "default", contentStyle: { backgroundColor: colors.background } }} />;
 }
 
 export default function RootLayout() {
