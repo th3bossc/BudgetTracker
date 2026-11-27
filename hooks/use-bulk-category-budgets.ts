@@ -7,6 +7,7 @@ export interface EditableBudgetRow {
   categoryId: string;
   categoryName: string;
   amount: string;
+  initialAmount: string;
   budgetId?: string;
 }
 
@@ -38,6 +39,7 @@ export const useBulkCategoryBudgets = (monthKey: string) => {
           categoryId: cat.id,
           categoryName: cat.name,
           amount: existing ? String(existing.amount) : "",
+          initialAmount: existing ? String(existing.amount) : "",
           budgetId: existing?.id,
         };
         });

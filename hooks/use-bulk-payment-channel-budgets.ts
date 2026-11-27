@@ -7,6 +7,7 @@ export interface EditablePaymentChannelBudgetRow {
   paymentMethodId: string;
   paymentMethodName: string;
   amount: string;
+  initialAmount: string;
   budgetId?: string;
 }
 
@@ -46,6 +47,7 @@ export const useBulkPaymentChannelBudgets = (monthKey: string) => {
         paymentMethodId: method.id,
         paymentMethodName: method.name,
         amount: existing ? String(existing.amount) : "",
+          initialAmount: existing ? String(existing.amount) : "",
         budgetId: existing?.id,
       };
     });

@@ -1,4 +1,4 @@
-import {fields,project,unpack,families} from "./store.mjs";
+import {fields,unpack,families} from "./store.mjs";
 import {rawMonth,summarize} from "./report.mjs";
 function canonical(value) {
     if(Array.isArray(value))return "["+value.map(canonical).join(",")+"]";
@@ -7,8 +7,18 @@ function canonical(value) {
 }
 const assert=(condition,message)=>{if(!condition)throw new Error(message);};
 const equal=(first,second)=>canonical(first)===canonical(second);
+function batchRows(rows,cursor) {
+    let end=cursor,bytes=0;
+    while(end<rows.length && end<cursor+50){
+        const size=new TextEncoder().encode(JSON.stringify(rows[end])).length+2048;
+        if(bytes+size>4000000)break;
+        bytes+=size;end++;
+    }
+    assert(end>cursor || end===rows.length,"A source row exceeds the restore batch limit.");
+    return rows.slice(cursor,end);
+}
 export function createEngine(store,month,{hash,uuid}) {
-    const uid=store.uid;
+    const uid=store.uid,project=store.projectId;
     const digest=value=>hash(canonical(value));
     assert(/^\d{4}-(0[1-9]|1[0-2])$/.test(month),"Invalid month");
     const now=new Date(Date.now()+19800000);
@@ -41,7 +51,7 @@ export function createEngine(store,month,{hash,uuid}) {
         while(batches<maxBatches){
             const {previous,state}=await owned([phase]);
             assert(state.checksum===file.checksum,"Wrong backup for operation");
-            const rows=file.payload.rows.slice(state.cursor,state.cursor+50);
+            const rows=batchRows(file.payload.rows,state.cursor);
             if(!rows.length){
                 const live=await rawMonth(store,month);
                 const summary=await store.get("monthlySummaries",month);
@@ -65,7 +75,7 @@ export function createEngine(store,month,{hash,uuid}) {
                 if(current){assert(equal(current.fields,row.fields),"Restore conflict");return null;}
                 return store.write(row.collection,row.id,row.fields);
             }));
-            await store.commit([...writes.filter(Boolean),stateWrite({...state,cursor:state.cursor+rows.length},previous)]);
+            await store.commit([...writes.filter(Boolean),stateWrite({...state,cursor:state.cursor+rows.length,batch:rows.map(row=>row.collection+"/"+row.id)},previous)]);
             batches++;
         }
         return "interrupted";
@@ -102,16 +112,22 @@ export function createEngine(store,month,{hash,uuid}) {
                 assert(equal(rows,file.payload.rows),"File does not match locked source");
                 const report=await summarize(store,month,rows);
                 assert(equal(report.totals,file.payload.totals) && equal(report.breakdown,file.payload.breakdown),"Backup totals mismatch");
-                const summary=fields({checksum:file.checksum,report});
+                const chunks={};
+                for(let cursor=0;cursor<rows.length;){
+                    const batch=batchRows(rows,cursor);
+                    chunks[cursor]=(await hash(batch.map(row=>row.collection+"/"+row.id).join("/"))).toUpperCase();
+                    cursor+=batch.length;
+                }
+                const summary=fields({checksum:file.checksum,count:rows.length,chunks,report});
                 assert(new TextEncoder().encode(JSON.stringify(summary)).length<900000,"Summary exceeds conservative size limit");
-                await store.commit([store.write("monthlySummaries",month,summary),stateWrite({...state,phase:"deleting",checksum:file.checksum},previous)]);
+                await store.commit([store.write("monthlySummaries",month,summary),stateWrite({...state,phase:"deleting",total:rows.length,batch:[],checksum:file.checksum},previous)]);
             }
             return advance(file,"deleting",maxBatches);
         },
         async restore(path,maxBatches=Infinity){
             const file=await load(path),summary=await store.get("monthlySummaries",month);
             assert(summary && unpack(summary.fields).checksum===file.checksum,"Wrong backup for summary");
-            if(!await lock())await store.commit([stateWrite({month,operation:uuid(),phase:"restoring",checksum:file.checksum,cursor:0},null)]);
+            if(!await lock())await store.commit([stateWrite({month,operation:uuid(),phase:"restoring",checksum:file.checksum,total:file.payload.rows.length,batch:[],cursor:0},null)]);
             const {state}=await owned(["restoring"]);
             assert(state.checksum===file.checksum,"Restore manifest mismatch");
             const frozen=unpack(summary.fields).report;

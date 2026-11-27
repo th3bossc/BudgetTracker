@@ -1,3 +1,4 @@
+import {invalidateClosing} from "./account-checkpoints";
 import type { PaymentMethod } from "@/types/schema";
 import type { PaymentMethodDB } from "@/types/firebase";
 
@@ -89,6 +90,7 @@ export const getPaymentMethods = async (): Promise<PaymentMethod[]> => {
 };
 
 export const addPaymentMethod = async (input: PaymentMethodCreateInput) => {
+    await invalidateClosing(getCurrentUserId(),new Date());
     const uid = getCurrentUserId();
 
     await addDoc(
@@ -105,6 +107,7 @@ export const updatePaymentMethod = async (
     paymentMethodId: string,
     updates: PaymentMethodUpdateInput
 ) => {
+    await invalidateClosing(getCurrentUserId());
     const uid = getCurrentUserId();
     const payload = Object.fromEntries(
         Object.entries(updates).filter(([, value]) => value !== undefined)
@@ -117,6 +120,7 @@ export const updatePaymentMethod = async (
 };
 
 export const deletePaymentMethod = async (paymentMethodId: string) => {
+    await invalidateClosing(getCurrentUserId());
     const uid = getCurrentUserId();
 
     await deleteDoc(

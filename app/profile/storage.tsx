@@ -1,4 +1,6 @@
-import { useState } from "react";
+import ClosingMaintenance from "@/components/closing-maintenance";
+import { collection,doc,getDocsFromServer,limit,query,getDocFromServer } from "firebase/firestore";
+import { useEffect, useState } from "react";
 import { Platform, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
@@ -7,12 +9,26 @@ import { StorageAccessFramework, readAsStringAsync, writeAsStringAsync } from "e
 import { getDocumentAsync } from "expo-document-picker";
 import { auditQueryKeys, backupLockEnabled,lockBackupMonth,unlockBackupMonth,captureMonth, verifyMonth } from "@/services/month-backup";
 import { getMonthKey } from "@/utils/date";
-import { auth,demoCompactionEnabled } from "@/services/firebase";
+import { auth,db,demoCompactionEnabled } from "@/services/firebase";
 import MonthMaintenance from "@/components/month-maintenance";
 import {useAuth} from "@/hooks/use-auth";
 export default function Storage(){
     const {user}=useAuth();
-    if(demoCompactionEnabled)return user?<MonthMaintenance key={user.uid} uid={user.uid}/>:<Text>Sign in to the local emulator account first.</Text>;
+    const [access,setAccess]=useState({uid:"",allowNew:false});
+    useEffect(()=>{
+        let current=true;
+        if(user && !demoCompactionEnabled) {
+            getDocFromServer(doc(db,"releaseConfig","maintenance")).then(async snapshot=>{
+                if(snapshot.get("readerVersion")!==1)return;
+                const allowNew=snapshot.get("enabled")===true;
+                const resume=allowNew || (await getDocFromServer(doc(db,"users",user.uid,"maintenance","active"))).exists() ||
+                    !(await getDocsFromServer(query(collection(db,"users",user.uid,"monthlySummaries"),limit(1)))).empty;
+                if(current)setAccess({uid:resume?user.uid:"",allowNew});
+            }).catch(()=>{if(current)setAccess({uid:"",allowNew:false});});
+        }
+        return ()=>{current=false;};
+    },[user]);
+    if(demoCompactionEnabled || (user && access.uid===user.uid))return user?<MonthMaintenance key={user.uid} uid={user.uid} allowNew={demoCompactionEnabled||access.allowNew}/>:<Text>Sign in to the local emulator account first.</Text>;
     return <BackupOnly/>;
 }
 function BackupOnly(){
@@ -49,5 +65,5 @@ function BackupOnly(){
         <Button disabled={busy} onPress={()=>run(async()=>setMessage(await auditQueryKeys()))}>Audit all history (reads all rows)</Button>
         <Text accessibilityLiveRegion="polite">{busy?"Working…":message}</Text>
         <Text>Compaction and restore are not enabled. {operation?"Month locked for export. Verify the saved file or cancel to release.":"An ordinary preview compares the online data without locking it."}</Text>
-    </ScrollView></SafeAreaView>;
+    <ClosingMaintenance/></ScrollView></SafeAreaView>;
 }

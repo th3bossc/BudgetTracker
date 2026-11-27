@@ -1,0 +1,126 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /releaseConfig/maintenance { allow get: if request.auth != null; }
+    match /users/{uid} {
+      function owner() { return request.auth != null && request.auth.uid == uid; }
+      function lock() { return /databases/$(database)/documents/users/$(uid)/maintenance/active; }
+      function summary(m) { return /databases/$(database)/documents/users/$(uid)/monthlySummaries/$(m); }
+      function enabled() {
+        let marker = get(/databases/$(database)/documents/releaseConfig/maintenance).data;
+        return marker.enabled == true && marker.readerVersion == 1;
+      }
+      function month(t) {
+        let d = t + duration.value(330,'m');
+        return string(d.year()) + '-' + (d.month() < 10 ? '0' : '') + string(d.month());
+      }
+      function raw(f) { return f in ['expenses','incomes','investments']; }
+      function open(d) {
+        let m = month(d.date);
+        return d.get('monthKey', m) == m && !exists(summary(m)) && (!exists(lock()) || get(lock()).data.month != m);
+      }
+      function ck() { return /databases/$(database)/documents/users/$(uid)/accountMaintenance/state; }
+      function mutable() { return !exists(ck()) || get(ck()).data.phase != 'building'; }
+      function uncached(d,f) {
+        return !exists(ck()) || get(ck()).data.phase == 'dirty' ||
+          (get(ck()).data.phase == 'ready' && month(f == 'ious' ? d.createdAt : d.date) > get(ck()).data.through);
+      }
+      function retained(f) { return f in ['ious','bankAccountBalanceAdjustments','accountTransfers','creditCardPayments']; }
+      function controlsOn() { return get(/databases/$(database)/documents/releaseConfig/maintenance).data.get('checkpoints',false); }
+      function pairedReceipt(d,id) {
+        let path = /databases/$(database)/documents/users/$(uid)/ious/$(d.iouId);
+        let before = get(path).data;
+        let after = getAfter(path).data;
+        return d.destination in ['bankAccounts','paymentMethods'] &&
+          exists(/databases/$(database)/documents/users/$(uid)/$(d.destination)/$(d.destinationId)) &&
+          after.lastRepaymentId == id && before.get('lastRepaymentId','') != id &&
+          math.round(before.amountLeft*100) - math.round(after.amountLeft*100) == d.amountPaise &&
+          after.amountLeft >= 0 && after.isPaid == (after.amountLeft == 0) && d.expense.id == before.expense.id;
+      }
+      function validIouUpdate(id,d) {
+        let key=d.get('lastRepaymentId','');
+        let legacy=math.round(resource.data.get('initialAmount',resource.data.amountLeft)*100)-math.round(resource.data.amountLeft*100);
+        return (key == '' && !('legacyRecoveredPaise' in resource.data) && !('legacyRecoveredPaise' in d)) ||
+          (key != '' && key != resource.data.get('lastRepaymentId','') &&
+           !exists(/databases/$(database)/documents/users/$(uid)/repayments/$(key)) &&
+           getAfter(/databases/$(database)/documents/users/$(uid)/repayments/$(key)).data.iouId == id &&
+           d.diff(resource.data).affectedKeys().hasOnly(['amountLeft','paidAt','isPaid','lastRepaymentId','legacyRecoveredPaise']) &&
+           d.legacyRecoveredPaise == resource.data.get('legacyRecoveredPaise',legacy > 0 ? legacy : 0));
+      }
+      match /accountMaintenance/state {
+        allow create: if owner() && controlsOn() && !exists(lock()) && request.resource.data.phase == 'building' && request.resource.data.next == 'audit';
+        allow update: if owner() && !exists(lock()) && (
+          (resource.data.phase in ['ready','building'] && request.resource.data.phase == 'dirty' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['phase'])) ||
+          (controlsOn() && request.resource.data.phase == 'building' && request.resource.data.next == 'audit' && resource.data.phase != 'building') ||
+          (resource.data.phase == 'building' && request.resource.data.phase in ['building','ready'] &&
+           resource.data.generation == request.resource.data.generation && resource.data.through == request.resource.data.through));
+      }
+      match /closingMonths/{m} {
+        allow create,update: if owner() && get(ck()).data.phase == 'building' && get(ck()).data.next == m &&
+          request.resource.data.generation == get(ck()).data.generation && request.resource.data.closing == getAfter(ck()).data.closing;
+      }
+      function eligible(m) {
+        let today = request.time + duration.value(330,'m');
+        return m.matches('[0-9]{4}-(0[1-9]|1[0-2])') &&
+          int(m.split('-')[0])*12 + int(m.split('-')[1]) < today.year()*12 + today.month()-5;
+      }
+      function start(s) {
+        return eligible(s.month) && s.operation is string && s.operation.size() >= 16 && s.cursor == 0 &&
+          ((s.phase == 'backup' && !exists(summary(s.month)) && s.keys().hasOnly(['month','operation','phase','cursor'])) ||
+          (s.phase == 'restoring' && s.total == get(summary(s.month)).data.count && s.batch == [] && s.checksum == get(summary(s.month)).data.checksum));
+      }
+      function progress(old,s) {
+        return s.operation == old.operation && s.month == old.month &&
+          ((old.phase == 'backup' && s.phase == 'deleting' && s.cursor == 0 && s.batch == [] &&
+            s.total == getAfter(summary(s.month)).data.count && s.checksum == getAfter(summary(s.month)).data.checksum) ||
+          (old.phase in ['restoring','deleting'] && s.diff(old).affectedKeys().hasOnly(['cursor','batch']) &&
+            s.batch is list && s.batch.size() > 0 && s.batch.size() <= 50 && hashing.sha256(s.batch.join("/")).toHexString().upper() == get(summary(old.month)).data.chunks[string(old.cursor)] && s.cursor == old.cursor+s.batch.size() && s.cursor <= s.total));
+      }
+      function inBatch(f,id,d,phase) {
+        let before = get(lock()).data;
+        let after = getAfter(lock()).data;
+        return before.phase == phase && month(d.date) == before.month && d.monthKey == before.month &&
+          after.cursor > before.cursor && (f+'/'+id) in after.batch;
+      }
+      match /maintenance/active {
+        allow create: if owner() && (enabled() || request.resource.data.phase == "restoring") && mutable() && (!exists(ck()) || get(ck()).data.phase != "ready" || request.resource.data.month <= get(ck()).data.through) && start(request.resource.data);
+        allow update: if owner() && progress(resource.data,request.resource.data);
+        allow delete: if owner() && (resource.data.phase == 'backup' ||
+          (resource.data.phase == 'restoring' && resource.data.cursor == 0) ||
+          (resource.data.cursor == resource.data.total &&
+           (resource.data.phase == 'deleting' || !existsAfter(summary(resource.data.month)))));
+      }
+      match /monthlySummaries/{m} {
+        allow create: if owner() && get(lock()).data.phase == 'backup' && getAfter(lock()).data.phase == 'deleting' &&
+          getAfter(lock()).data.month == m && request.resource.data.report.month == m &&
+          request.resource.data.count is int && request.resource.data.count >= 0 &&
+          request.resource.data.checksum.matches('[0-9a-f]{64}');
+        allow delete: if owner() && get(lock()).data.month == m && get(lock()).data.phase == 'restoring' &&
+          get(lock()).data.cursor == resource.data.count && !existsAfter(lock());
+      }
+      match /{family}/{id}/parts/{part} {
+        allow read: if owner() && family in ['statements','reconciliations'];
+        allow create: if owner() && family in ['statements','reconciliations'] && !exists(lock()) &&
+          !exists(/databases/$(database)/documents/users/$(uid)/$(family)/$(id)) &&
+          int(part) >= 0 && int(part) < getAfter(/databases/$(database)/documents/users/$(uid)/$(family)/$(id)).data.partCount;
+      }
+      match /{family}/{id} {
+        allow read: if owner();
+        allow create: if owner() && raw(family) && ((open(request.resource.data) && uncached(request.resource.data,family)) || inBatch(family,id,request.resource.data,'restoring'));
+        allow update: if owner() && raw(family) && open(resource.data) && open(request.resource.data) && uncached(resource.data,family) && uncached(request.resource.data,family);
+        allow delete: if owner() && raw(family) && ((open(resource.data) && uncached(resource.data,family)) || inBatch(family,id,resource.data,'deleting'));
+        allow create: if owner() && !exists(lock()) && family in ['statements','reconciliations','occurrences'];
+        allow create: if owner() && !exists(lock()) && family == 'repayments' && uncached(request.resource.data,family) && request.resource.data.amountPaise is int &&
+          request.resource.data.amountPaise > 0 && request.resource.data.monthKey == month(request.resource.data.date) && pairedReceipt(request.resource.data,id);
+        allow create: if owner() && !exists(lock()) && retained(family) && uncached(request.resource.data,family);
+        allow update: if owner() && !exists(lock()) && retained(family) && (family != "ious" || validIouUpdate(id,request.resource.data)) && uncached(resource.data,family) && uncached(request.resource.data,family);
+        allow delete: if owner() && !exists(lock()) && retained(family) && (family != "ious" || !("legacyRecoveredPaise" in resource.data)) && uncached(resource.data,family);
+        allow create: if owner() && !exists(lock()) && mutable() && family in ['bankAccounts','paymentMethods'];
+        allow update,delete: if owner() && !exists(lock()) && family in ['bankAccounts','paymentMethods'] && (!exists(ck()) || get(ck()).data.phase == 'dirty');
+        allow write: if owner() && !exists(lock()) && family in ['preferences','schedules','statementLinks','occurrenceStatements',
+          'expenseCategories','incomeSources','investmentTypes',
+          'budgets','paymentChannelBudgets'];
+      }
+    }
+  }
+}

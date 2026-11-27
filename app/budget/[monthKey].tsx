@@ -1,8 +1,9 @@
+import {saveBudgetDraft} from "@/services/budget-draft";
+import BudgetCopy from "@/components/budget-copy";
 import Loading from "@/components/common/loading";
 import { useBulkCategoryBudgets } from "@/hooks/use-bulk-category-budgets";
-import { upsertBudget } from "@/services/category-budget-service";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback } from "react";
+import { useCallback,useState } from "react";
 import { FlatList, View } from "react-native";
 import {
   Appbar,
@@ -27,16 +28,14 @@ export default function BulkBudgetEditPage() {
         noCategories,
     } = useBulkCategoryBudgets(monthKey);
 
+    const [error,setError]=useState(""),[saving,setSaving]=useState(false);
     const handleSave = useCallback(async () => {
-        for (const row of rows) {
-            const amount = Number(row.amount);
-
-            if (!amount || amount <= 0) continue;
-
-            await upsertBudget(row.categoryId, row.categoryName, monthKey, amount);
-        }
-
+        if(rows.some(row=>row.amount.trim() && (!Number.isFinite(Number(row.amount)) || Number(row.amount)<0))) {setError("Enter a non-negative limit for each row.");return;}
+        setSaving(true);setError("");
+        try{
+        await saveBudgetDraft(monthKey,false,rows.map(row=>({...row,id:row.categoryId,name:row.categoryName})));
         router.back();
+        }catch(e){setError(e instanceof Error?e.message:"Could not save budgets.");}finally{setSaving(false);}
     }, [rows, router, monthKey]);
 
     const textChangeHandler = useCallback((categoryId: string) => (text: string) => updateAmount(categoryId, text), [updateAmount]);
@@ -54,6 +53,7 @@ export default function BulkBudgetEditPage() {
 
             <FlatList
                 contentContainerStyle={{ padding: 16, paddingBottom: 96, gap: 16 }}
+                ListHeaderComponent={<BudgetCopy month={monthKey} method={false} rows={rows.map(row=>({id:row.categoryId,name:row.categoryName,amount:row.amount}))} update={updateAmount}/>}
                 data={rows}
                 keyExtractor={(item) => item.categoryId}
                 renderItem={({ item }) => (
@@ -87,7 +87,8 @@ export default function BulkBudgetEditPage() {
                         : <>
                             <Divider style={{ marginVertical: 20 }} />
 
-                            <Button
+                            {!!error && <Text accessibilityRole="alert">{error}</Text>}
+                            <Button disabled={saving}
                                 mode="contained"
                                 onPress={handleSave}
                             >

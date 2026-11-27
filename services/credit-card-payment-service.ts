@@ -1,3 +1,4 @@
+import {invalidateClosing} from "./account-checkpoints";
 import type {
     CreditCardPaymentCreateInput,
     CreditCardPaymentUpdateInput,
@@ -5,7 +6,7 @@ import type {
 import type { CreditCardPaymentDB } from "@/types/firebase";
 import type { CreditCardPayment } from "@/types/schema";
 import {
-    addDoc,
+    addDoc,runTransaction,
     collection,
     deleteDoc,
     doc,
@@ -69,8 +70,19 @@ export const getCreditCardPayments = async (): Promise<CreditCardPayment[]> => {
 };
 
 export const addCreditCardPayment = async (input: CreditCardPaymentCreateInput) => {
+    await invalidateClosing(getCurrentUserId(),input.date);
     const uid = getCurrentUserId();
 
+    if(input.statementId){
+        const ref=doc(collection(db,"users",uid,TABLE_NAME));
+        await runTransaction(db,async tx=>{
+            const link=await tx.get(doc(db,"users",uid,"statementLinks",input.statementId!));
+            if(link.exists() && !(await tx.get(doc(db,"users",uid,"occurrences",link.get("occurrenceId")))).exists())
+                throw new Error("Use Record planned payment on the statement to confirm its linked occurrence.");
+            tx.set(ref,{...input,createdAt:serverTimestamp()});
+        });
+        return;
+    }
     await addDoc(
         collection(db, "users", uid, TABLE_NAME).withConverter(creditCardPaymentConverter),
         {
@@ -85,6 +97,7 @@ export const updateCreditCardPayment = async (
     paymentId: string,
     updates: CreditCardPaymentUpdateInput
 ) => {
+    await invalidateClosing(getCurrentUserId());
     const uid = getCurrentUserId();
     const payload: any = { ...updates };
 
@@ -99,6 +112,7 @@ export const updateCreditCardPayment = async (
 };
 
 export const deleteCreditCardPayment = async (paymentId: string) => {
+    await invalidateClosing(getCurrentUserId());
     const uid = getCurrentUserId();
 
     await deleteDoc(

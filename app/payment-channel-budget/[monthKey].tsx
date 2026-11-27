@@ -1,8 +1,9 @@
+import {saveBudgetDraft} from "@/services/budget-draft";
+import BudgetCopy from "@/components/budget-copy";
 import Loading from "@/components/common/loading";
 import { useBulkPaymentChannelBudgets } from "@/hooks/use-bulk-payment-channel-budgets";
-import { upsertPaymentChannelBudget } from "@/services/payment-channel-budget-service";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback } from "react";
+import { useCallback,useState } from "react";
 import { FlatList, View } from "react-native";
 import {
   Appbar,
@@ -27,16 +28,14 @@ export default function BulkPaymentChannelBudgetEditPage() {
         noPaymentMethods,
     } = useBulkPaymentChannelBudgets(monthKey);
 
+    const [error,setError]=useState(""),[saving,setSaving]=useState(false);
     const handleSave = useCallback(async () => {
-        for (const row of rows) {
-            const amount = Number(row.amount);
-
-            if (!amount || amount <= 0) continue;
-
-            await upsertPaymentChannelBudget(row.paymentMethodId, monthKey, amount);
-        }
-
+        if(rows.some(row=>row.amount.trim() && (!Number.isFinite(Number(row.amount)) || Number(row.amount)<0))) {setError("Enter a non-negative limit for each row.");return;}
+        setSaving(true);setError("");
+        try{
+        await saveBudgetDraft(monthKey,true,rows.map(row=>({...row,id:row.paymentMethodId,name:row.paymentMethodName})));
         router.back();
+        }catch(e){setError(e instanceof Error?e.message:"Could not save budgets.");}finally{setSaving(false);}
     }, [rows, router, monthKey]);
 
     const textChangeHandler = useCallback((paymentMethodId: string) => (text: string) => updateAmount(paymentMethodId, text), [updateAmount]);
@@ -54,6 +53,7 @@ export default function BulkPaymentChannelBudgetEditPage() {
 
             <FlatList
                 contentContainerStyle={{ padding: 16, paddingBottom: 96, gap: 16 }}
+                ListHeaderComponent={<BudgetCopy month={monthKey} method={true} rows={rows.map(row=>({id:row.paymentMethodId,name:row.paymentMethodName,amount:row.amount}))} update={updateAmount}/>}
                 data={rows}
                 keyExtractor={(item) => item.paymentMethodId}
                 renderItem={({ item }) => (
@@ -87,7 +87,8 @@ export default function BulkPaymentChannelBudgetEditPage() {
                         : <>
                             <Divider style={{ marginVertical: 20 }} />
 
-                            <Button
+                            {!!error && <Text accessibilityRole="alert">{error}</Text>}
+                            <Button disabled={saving}
                                 mode="contained"
                                 onPress={handleSave}
                             >

@@ -1,3 +1,4 @@
+import {synchronizedListener} from "@/services/ledger-listener";
 import { useEffect,useState } from "react";
 import { collection,onSnapshot } from "firebase/firestore";
 import { useAuth } from "./use-auth";
@@ -10,7 +11,8 @@ export function useArchivedMonths(){
     const [state,setState]=useState<{uid:string;reports:Map<string,ArchiveReport>;error?:string}>();
     useEffect(()=>{
         if(!uid)return;
-        return onSnapshot(collection(db,"users",uid,"monthlySummaries"),snapshot=>{
+        return synchronizedListener<Map<string,ArchiveReport>>(db,receive=>onSnapshot(collection(db,"users",uid,"monthlySummaries"),{includeMetadataChanges:true},snapshot=>{
+            if(snapshot.metadata.fromCache)return;
             const reports=new Map<string,ArchiveReport>();
             for(const document of snapshot.docs){
                 const report=document.get("report");
@@ -19,8 +21,8 @@ export function useArchivedMonths(){
                 }
                 reports.set(document.id,report);
             }
-            setState({uid,reports});
-        },()=>setState({uid,reports:empty,error:"Cannot verify monthly summaries."}));
+            receive(reports);
+        },()=>setState({uid,reports:empty,error:"Cannot verify monthly summaries."})),reports=>setState({uid,reports}));
     },[uid]);
     const current=state?.uid===uid?state:undefined;
     return {reports:current?.reports??empty,pending:!current || !!current.error,error:current?.error};

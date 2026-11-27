@@ -1,3 +1,4 @@
+import {enabledForDelivery,reminderDestination,reminderManager as managedBy} from "@/utils/reminder-delivery";
 import * as Notifications from "expo-notifications";
 import Constants from "expo-constants";
 import { Platform } from "react-native";
@@ -6,7 +7,7 @@ import { db, auth } from "./firebase";
 import { defaults, occurrences, dateKey, type Preferences } from "@/utils/reminders";
 import { localDate, nextDue } from "@/utils/schedules";
 
-const managedBy = "budget-tracker-managed";
+
 export const notificationsSupported = Platform.OS !== "web" && Constants.appOwnership !== "expo";
 const prefDoc = (uid: string) => doc(db,"users",uid,"preferences","reminders");
 export const watchPreferences = (uid: string, next: (prefs: Preferences) => void, fail: (error: Error) => void) => onSnapshot(prefDoc(uid), snap => next({...defaults(), ...snap.data()} as Preferences), fail);
@@ -26,7 +27,9 @@ export function reconcile(uid?: string, prefs?: Preferences) {
         const now = new Date();
         const desired = new Map<string, Alert>();
         const add = (family: string, date: Date, title: string, body: string, route: string) => desired.set([uid,family,date.getTime()].join(":"), {date,title,body,route});
-        if (uid && prefs && !prefs.paused && (prefs.ious.enabled || prefs.cards.enabled || prefs.deadlines.enabled || prefs.scheduled.enabled) && (await Notifications.getPermissionsAsync()).granted) {
+        const anyEnabled=!!prefs && (prefs.ious.enabled || prefs.cards.enabled || prefs.deadlines.enabled || prefs.scheduled.enabled);
+        const granted=!!uid && !!prefs && !prefs.paused && anyEnabled && (await Notifications.getPermissionsAsync()).granted;
+        if (uid && prefs && enabledForDelivery(uid,prefs.paused,anyEnabled,granted)) {
             if (prefs.scheduled.enabled) {
                 const horizon=new Date(now); horizon.setDate(horizon.getDate()+37);
                 const rows=await getDocs(query(collection(db,"users",uid,"schedules"),where("next",">=",dateKey(now)),where("next","<=",dateKey(horizon))));
@@ -109,7 +112,5 @@ export function watchReminderInputs(uid:string,prefs:Preferences,refresh:()=>voi
     return ()=>stops.forEach(stop=>stop());
 }
 export function notificationRoute(response: Notifications.NotificationResponse) {
-    const data = response.notification.request.content.data;
-    if (data?.managedBy !== managedBy || !auth.currentUser || data.uid !== auth.currentUser.uid || typeof data.route !== "string") return;
-    if (["/ious","/accounts","/plan"].includes(data.route) || /^\/accounts\?card=[\w-]+$/.test(data.route) || /^\/payment-method\/[\w-]+$/.test(data.route)) return data.route;
+    return reminderDestination(auth.currentUser?.uid,response.notification.request.content.data);
 }

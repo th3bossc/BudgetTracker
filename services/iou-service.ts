@@ -1,3 +1,4 @@
+import {invalidateClosing} from "./account-checkpoints";
 import type { IouCreateInput, IouUpdateInput } from "@/types/create";
 import type { IouDB } from "@/types/firebase";
 import type { Iou } from "@/types/schema";
@@ -64,7 +65,7 @@ const iouConverter: FirestoreDataConverter<Iou> = {
     },
 };
 
-export const recordRepayment=(input:RepaymentInput)=>commitRepayment(db,getCurrentUserId(),input);
+export const recordRepayment=async(input:RepaymentInput)=>{await invalidateClosing(getCurrentUserId());return commitRepayment(db,getCurrentUserId(),input);};
 export const repaymentKey=()=>doc(collection(db,"users",getCurrentUserId(),"repayments")).id;
 export const getIous = async (): Promise<Iou[]> => {
     const uid = getCurrentUserId();
@@ -77,6 +78,7 @@ export const getIous = async (): Promise<Iou[]> => {
 };
 
 export const addIou = async (input: IouCreateInput) => {
+    await invalidateClosing(getCurrentUserId(),new Date());
     const uid = getCurrentUserId();
     const nowMonthKey = getMonthKey(new Date());
     const normalizedInput = {
@@ -100,6 +102,7 @@ export const updateIou = async (
     iouId: string,
     updates: IouUpdateInput,
 ) => {
+    await invalidateClosing(getCurrentUserId());
     const uid = getCurrentUserId();
 
     const payload: any = { ...updates };
@@ -125,6 +128,7 @@ export const updateIou = async (
 };
 
 export const deleteIou = async (iouId: string) => {
+    await invalidateClosing(getCurrentUserId());
     const ref=doc(db,"users",getCurrentUserId(),TABLE_NAME,iouId);
     await runTransaction(db,async transaction=>{
         const row=await transaction.get(ref);

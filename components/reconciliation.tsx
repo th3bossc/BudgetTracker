@@ -1,3 +1,6 @@
+import SnapshotDetails from "@/components/snapshot-details";
+import {invalidateClosing} from "@/services/account-checkpoints";
+import {snapshotParts,writeSnapshotParts} from "@/services/finalized-snapshot";
 import { useCallback,useEffect,useState } from "react";
 import { View } from "react-native";
 import { Button,List,Text,TextInput } from "react-native-paper";
@@ -11,7 +14,7 @@ import { localDate } from "@/utils/schedules";
 import { formatCurrency } from "@/utils/number";
 import type { BankAccount } from "@/types/schema";
 import type { Movement } from "@/utils/bank-ledger";
-type Snapshot={id:string;day:string;signature:string;statement:number;adjusted:boolean};
+type Snapshot={id:string;day:string;signature:string;statement:number;adjusted:boolean;partCount?:number;rows?:Movement[]};
 export default function Reconciliation({account,movements}:{account:BankAccount;movements:Movement[]}){
     const uid=useAuth().user?.uid;
     const [date,setDate]=useState(dateKey(new Date())),[amount,setAmount]=useState(""),[note,setNote]=useState("");
@@ -35,9 +38,11 @@ export default function Reconciliation({account,movements}:{account:BankAccount;
             if(await sign(relevant(preview.day))!==preview.signature)throw new Error("Ledger changed. Preview again.");
             if(adjust && !note.trim())throw new Error("Add a note before recording an adjustment.");
             const id=account.id+"_"+preview.day,ref=doc(db,"users",uid,"reconciliations",id),adjustment=doc(db,"users",uid,"bankAccountBalanceAdjustments",id);
+            if(adjust)await invalidateClosing(uid,localDate(preview.day));
             await runTransaction(db,async transaction=>{
                 if((await transaction.get(ref)).exists() || (adjust && (await transaction.get(adjustment)).exists()))throw new Error("A snapshot or adjustment already exists for this date.");
-                transaction.set(ref,{bankId:account.id,day:preview.day,statement:preview.statement,tracked:preview.tracked,signature:preview.signature,adjusted:adjust,note:note.trim(),rows:preview.rows,createdAt:serverTimestamp()});
+                const parts=snapshotParts(preview.rows);writeSnapshotParts(transaction,ref,parts);
+                transaction.set(ref,{partCount:parts.length,bankId:account.id,day:preview.day,statement:preview.statement,tracked:preview.tracked,signature:preview.signature,adjusted:adjust,note:note.trim(),createdAt:serverTimestamp()});
                 if(adjust)transaction.set(adjustment,{bankAccount:{id:account.id,name:account.name},date:localDate(preview.day),monthKey:preview.day.slice(0,7),amount:(preview.statement-preview.tracked)/100,note:note.trim(),createdAt:serverTimestamp()});
             });
             setPreview(undefined);setMessage("Reconciliation saved.");
@@ -52,6 +57,6 @@ export default function Reconciliation({account,movements}:{account:BankAccount;
         <Button disabled={busy} onPress={()=>finalize(false)}>Save snapshot without adjustment</Button>
         {preview.statement!==preview.tracked && <><TextInput label="Adjustment note" value={note} onChangeText={setNote}/><Button disabled={busy} onPress={()=>finalize(true)}>Record {formatCurrency((preview.statement-preview.tracked)/100)} adjustment and save</Button></>}</>}
         {!!message && <Text>{message}</Text>}
-        {history.map(item=><Text key={item.id}>{item.day} · Statement {formatCurrency(item.statement/100)}{flags[item.id]?" · Ledger changed since reconciliation":""}</Text>)}
+        {history.map(item=><View key={item.id}><Text>{item.day} · Statement {formatCurrency(item.statement/100)}{flags[item.id]?(relevant(item.day).some(r=>r.day.length===7)?" · Restore detailed history to compare":" · Ledger changed since reconciliation"):""}</Text><SnapshotDetails family="reconciliations" id={item.id} parts={item.partCount} legacy={item.rows}/></View>)}
     </View>;
 }

@@ -1,6 +1,5 @@
 export const project = "demo-budgettracker";
-const database = "projects/" + project + "/databases/(default)";
-const base = "http://127.0.0.1:8180/v1/";
+
 export const families = ["expenses", "incomes", "investments"];
 
 function segment(value) {
@@ -30,7 +29,13 @@ function decode(value) {
     return Object.values(value)[0];
 }
 export function loopbackStore(uid, getToken) {
+    return authenticatedStore(uid, getToken, project, true);
+}
+export function authenticatedStore(uid, getToken, projectId, emulator = false) {
     segment(uid);
+    if (!/^[a-z][a-z0-9-]+$/.test(projectId) || (emulator && projectId !== project)) throw new Error("Invalid project");
+    const database = "projects/" + projectId + "/databases/(default)";
+    const base = emulator ? "http://127.0.0.1:8180/v1/" : "https://firestore.googleapis.com/v1/";
     const root = database + "/documents/users/" + uid;
     async function request(path, options = {}, allowMissing = false) {
         const response = await fetch(base + path, { ...options, redirect: "error", headers: { Authorization: "Bearer " + await getToken(), "Content-Type": "application/json" } });
@@ -42,8 +47,23 @@ export function loopbackStore(uid, getToken) {
     const name = (family, id) => root + "/" + segment(family) + "/" + segment(id);
     const url = path => path.split("/").map(encodeURIComponent).join("/");
     return {
-        uid, name,
+        uid, name, projectId,
         async get(family, id) { return request(url(name(family,id)), {}, true); },
+        async monthRows(family, month) {
+            const [year,number]=month.split("-").map(Number);
+            const timestamp=offset=>({timestampValue:new Date(Date.UTC(year,number-1+offset,1)-19800000).toISOString()});
+            const filter=(fieldPath,op,value)=>({fieldFilter:{field:{fieldPath},op,value}});
+            const constraints=[
+                {compositeFilter:{op:"AND",filters:[filter("date","GREATER_THAN_OR_EQUAL",timestamp(0)),filter("date","LESS_THAN",timestamp(1))]}},
+                filter("monthKey","EQUAL",{stringValue:month})
+            ];
+            const rows=new Map();
+            for(const where of constraints){
+                const result=await request(url(root)+":runQuery",{method:"POST",body:JSON.stringify({structuredQuery:{from:[{collectionId:segment(family)}],where}})});
+                for(const entry of result)if(entry.document)rows.set(entry.document.name,entry.document);
+            }
+            return [...rows.values()];
+        },
         async list(family) {
             const documents = [];
             let pageToken = "";

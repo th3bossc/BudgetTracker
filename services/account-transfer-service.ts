@@ -1,3 +1,4 @@
+import {invalidateClosing} from "./account-checkpoints";
 import type { AccountTransferCreateInput, AccountTransferUpdateInput } from "@/types/create";
 import type { AccountTransferDB } from "@/types/firebase";
 import type { AccountTransfer } from "@/types/schema";
@@ -69,6 +70,7 @@ export const getAccountTransfers = async (): Promise<AccountTransfer[]> => {
 };
 
 export const addAccountTransfer = async (input: AccountTransferCreateInput) => {
+    await invalidateClosing(getCurrentUserId(),input.date);
     const uid = getCurrentUserId();
 
     await addDoc(
@@ -85,6 +87,7 @@ export const updateAccountTransfer = async (
     transferId: string,
     updates: AccountTransferUpdateInput
 ) => {
+    await invalidateClosing(getCurrentUserId());
     const uid = getCurrentUserId();
     const payload: any = { ...updates };
 
@@ -99,6 +102,7 @@ export const updateAccountTransfer = async (
 };
 
 export const deleteAccountTransfer = async (transferId: string) => {
+    await invalidateClosing(getCurrentUserId());
     const uid = getCurrentUserId();
 
     await deleteDoc(

@@ -31,3 +31,19 @@ assert.deepEqual(monthReport([
     {family:"incomes",paise:500,dimension:"salary"},{family:"investments",paise:50,dimension:"fund"}
 ]),{category:{food:133},source:{salary:500},investmentType:{fund:50},paymentMethod:{card:123,bank:10}});
 console.log("Passed: cadence, leap February, fortnight anchoring, opt-in defaults, and paise breakdowns.");
+
+const {enabledForDelivery,reminderDestination,reminderManager}=await import("../utils/reminder-delivery.ts");
+assert.equal(enabledForDelivery("qa",false,true,false),false);
+assert.equal(enabledForDelivery(undefined,false,true,true),false);
+assert.equal(enabledForDelivery("qa",true,true,true),false);
+const tap={uid:"qa",managedBy:reminderManager,route:"/accounts?card=card-1"};
+assert.equal(reminderDestination(undefined,tap),undefined);
+assert.equal(reminderDestination("another",tap),undefined);
+assert.equal(reminderDestination("qa",{...tap,route:"/expense/create"}),undefined);
+assert.equal(reminderDestination("qa",tap),tap.route);
+for(const timezone of ["Asia/Kolkata","America/New_York"]){
+    process.env.TZ=timezone;
+    const upcoming=occurrences({...timing,time:"09:15",frequency:"daily"},new Date(2026,9,31,8));
+    assert.ok(upcoming.length && upcoming.every(date=>date.getHours()===9 && date.getMinutes()===15));
+}
+console.log("Passed reminder permission denial, paused and signed-out states, stale account taps and local delivery hour across timezone changes.");

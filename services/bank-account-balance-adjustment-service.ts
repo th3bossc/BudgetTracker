@@ -1,3 +1,4 @@
+import {invalidateClosing} from "./account-checkpoints";
 import type {
     BankAccountBalanceAdjustmentCreateInput,
     BankAccountBalanceAdjustmentUpdateInput,
@@ -67,6 +68,7 @@ export const getBankAccountBalanceAdjustments = async (): Promise<BankAccountBal
 export const addBankAccountBalanceAdjustment = async (
     input: BankAccountBalanceAdjustmentCreateInput
 ) => {
+    await invalidateClosing(getCurrentUserId(),input.date);
     const uid = getCurrentUserId();
 
     await addDoc(
@@ -83,6 +85,7 @@ export const updateBankAccountBalanceAdjustment = async (
     adjustmentId: string,
     updates: BankAccountBalanceAdjustmentUpdateInput
 ) => {
+    await invalidateClosing(getCurrentUserId());
     const uid = getCurrentUserId();
     const payload: any = { ...updates };
 
@@ -97,6 +100,7 @@ export const updateBankAccountBalanceAdjustment = async (
 };
 
 export const deleteBankAccountBalanceAdjustment = async (adjustmentId: string) => {
+    await invalidateClosing(getCurrentUserId());
     const uid = getCurrentUserId();
 
     await deleteDoc(

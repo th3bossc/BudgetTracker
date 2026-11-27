@@ -1,4 +1,5 @@
 import { useEffect,useState } from "react";
+import { router } from "expo-router";
 import { View } from "react-native";
 import { Button,Card,Text } from "react-native-paper";
 import { useAuth } from "@/hooks/use-auth";
@@ -12,8 +13,10 @@ export default function Agenda({compact=false}:{compact?:boolean}){
     async function resolve(row:Schedule,action:"record"|"skip"){setBusy(true);try{await resolveOccurrence(row,action);setReview("");setError("");}catch(failure){setError(failure instanceof Error?failure.message:"Could not update occurrence.");}finally{setBusy(false);}}
     return <View style={{gap:8}}><Text variant="titleLarge">Upcoming</Text><Text>Next 30 days from today · {today}</Text>
     {!!error && <Text accessibilityRole="alert">{error}</Text>}
-    {rows?.length===0 && <Text>No upcoming entries. Schedule a repeat from Activity.</Text>}
+    {!compact && <Button icon="repeat" mode="outlined" onPress={()=>router.push("/schedule/pick" as never)}>Schedule repeat</Button>}
+    {rows?.length===0 && <Text>No upcoming entries.</Text>}
     {rows?.map(row=><Card key={row.id}><Card.Content><Text variant="titleMedium">{row.title} · {formatCurrency(row.template.amount)}</Text><Text>{row.next<today?"Overdue · ":""}{row.next} · {row.cadence}</Text>
         {!compact && (review===row.id?<><Button disabled={busy} onPress={()=>resolve(row,"record")}>Confirm entry dated {row.next}</Button><Button disabled={busy} onPress={()=>resolve(row,"skip")}>Skip this occurrence</Button><Button onPress={()=>setReview("")}>Cancel</Button></>:<Button onPress={()=>setReview(row.id)}>Review occurrence</Button>)}
+    {!compact && <Button onPress={()=>router.push({pathname:"/schedule/create",params:{scheduleId:row.id}})}>Edit future occurrences</Button>}
     </Card.Content></Card>)}</View>;
 }

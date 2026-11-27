@@ -1,6 +1,8 @@
 # BudgetTracker revamp — implementation and verification handoff
 
-Baseline: b2540fb. This is a partial release candidate, not authorization to remove ledger rows. No production rules were deployed. The app has no monthly purge or restore command.
+Historical implementation notes for baseline b2540fb. See [the release candidate runbook](release-readiness.md) for current functionality, activation, verification and recovery.
+
+At the time of this earlier review: This is a partial release candidate, not authorization to remove ledger rows. No production rules were deployed. The app has no monthly purge or restore command.
 
 ## Try the current build
 

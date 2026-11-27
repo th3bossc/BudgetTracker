@@ -1,3 +1,4 @@
+import {invalidateClosing} from "./account-checkpoints";
 import type { BankAccountCreateInput, BankAccountUpdateInput } from "@/types/create";
 import type { BankAccountDB } from "@/types/firebase";
 import type { BankAccount } from "@/types/schema";
@@ -60,6 +61,7 @@ export const getBankAccounts = async (): Promise<BankAccount[]> => {
 };
 
 export const addBankAccount = async (input: BankAccountCreateInput) => {
+    await invalidateClosing(getCurrentUserId(),new Date());
     const uid = getCurrentUserId();
 
     await addDoc(
@@ -76,6 +78,7 @@ export const updateBankAccount = async (
     accountId: string,
     updates: BankAccountUpdateInput
 ) => {
+    await invalidateClosing(getCurrentUserId());
     const uid = getCurrentUserId();
 
     await updateDoc(
@@ -85,6 +88,7 @@ export const updateBankAccount = async (
 };
 
 export const deleteBankAccount = async (accountId: string) => {
+    await invalidateClosing(getCurrentUserId());
     const uid = getCurrentUserId();
 
     await deleteDoc(

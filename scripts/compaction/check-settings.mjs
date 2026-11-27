@@ -1,3 +1,4 @@
+import {loopbackStore} from "../../services/demo-compaction/store.mjs";
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
 import {mkdtemp,rm} from "node:fs/promises";
@@ -14,9 +15,9 @@ async function authRequest(path,body,admin=false){
     assert.ok(response.ok,await response.clone().text());return response.json();
 }
 const {localId:uid}=await authRequest("accounts:signUp",{email,password,returnSecureToken:true});
-await authRequest("projects/demo-budgettracker/accounts:update",{localId:uid,customAttributes:JSON.stringify({compactionWorker:true})},true);
+if(process.env.RELEASE_RULES!=="1")await authRequest("projects/demo-budgettracker/accounts:update",{localId:uid,customAttributes:JSON.stringify({compactionWorker:true})},true);
 const store=emulatorStore(uid);
-await seedGoldenMonth(store,month);
+await seedGoldenMonth(process.env.RELEASE_RULES==="1"?loopbackStore(uid,async()=>"owner"):store,month);
 const original=await rawMonth(store,month);
 const expected=await readMonth(store,month);
 async function verify(label){
@@ -83,7 +84,7 @@ try{
     try {await click("Open settings");} catch(error){console.error("Login result:",page.url(),(await page.locator("body").innerText()).slice(-1000));throw error;}
     const reportContext=await browser.newContext({timezoneId:"Asia/Kolkata",storageState:await context.storageState({indexedDB:true})});
     await reportContext.route("**/*",route=>["localhost","127.0.0.1"].includes(new URL(route.request().url()).hostname)?route.continue():route.abort());
-    reports=await reportContext.newPage();
+    reports=await reportContext.newPage();reports.on("pageerror",e=>{appErrors.push(e.message);console.error(e.message);});
     await reports.clock.setFixedTime(new Date("2024-09-30T18:00:00+05:30"));
     await verifyScreens("Raw");
     await page.getByText("Data & storage",{exact:true}).click();
@@ -91,14 +92,14 @@ try{
     await click("Lock month for backup").catch(async error=>{throw new Error((await page.locator("body").innerText()).slice(-1200),{cause:error});});
     const download=page.waitForEvent("download");await click("Save local backup");await (await download).saveAs(file);
     await choose();await click("Verify and compact");await text("State: deleting · checkpoint 50");
-    assert.equal((await rawMonth(store,month)).length,5);
+    assert.equal((await rawMonth(store,month)).length,5);await verifyScreens("Interrupted deletion");
     await page.reload();await text("State: deleting · checkpoint 50");
     assert.equal(await page.getByRole("button",{name:"Resume compaction",exact:true}).count(),0);
     await choose();await click("Resume compaction");await text("State: deleting · checkpoint 55");
     await click("Resume compaction");await text("State: compacted");
     assert.equal((await rawMonth(store,month)).length,0);await verify("Compacted"); await verifyScreens("Compacted");
     await choose();await click("Verify and restore");await text("State: restoring · checkpoint 50");
-    assert.equal((await rawMonth(store,month)).length,50);
+    assert.equal((await rawMonth(store,month)).length,50);await verifyScreens("Interrupted restore");
     await page.reload();await text("State: restoring · checkpoint 50");
     await choose();await click("Resume restore");await text("State: restoring · checkpoint 55");
     await click("Resume restore");await text("Restore verified. Original rows are authoritative.");

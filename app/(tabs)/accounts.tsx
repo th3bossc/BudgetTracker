@@ -1,4 +1,8 @@
-import { useEffect } from "react";
+import {onSnapshot} from "firebase/firestore";
+import {useAuth} from "@/hooks/use-auth";
+import {useClosingOverview} from "@/hooks/use-closing-overview";
+import {checkpointRef,type CheckpointState} from "@/services/account-checkpoints";
+import { useEffect,useState } from "react";
 import { router, useLocalSearchParams } from "expo-router";
 import {
     ActivityIndicator,
@@ -16,10 +20,21 @@ import { getMonthKey } from "@/utils/date";
 function open(kind: string, id: string) {
     router.push({ pathname: "/account/[id]" as never, params: { id, kind } });
 }
-export default function Accounts() {
-    const month = getMonthKey(new Date());
-    const banks = useBankAccountsData(month);
-    const cards = useCreditCardData(month);
+type Balances={banks:{id:string;name:string;currentBalance:number}[];cards:{id:string;name:string;liabilityBalance:number}[];loading:boolean;error?:string};
+function LegacyAccounts(){
+    const month=getMonthKey(new Date()),banks=useBankAccountsData(month),cards=useCreditCardData(month);
+    return <AccountList banks={banks.accounts} cards={cards.visibleCreditCards} loading={banks.loading||cards.loading} error={banks.archiveError||cards.archiveError}/>;
+}
+function BoundedAccounts({uid,state}:{uid:string;state:CheckpointState}){
+    const result=useClosingOverview(uid,state);
+    return <AccountList banks={result?.value?.banks.map(row=>({...row,currentBalance:row.balance}))??[]} cards={result?.value?.cards.map(row=>({...row,liabilityBalance:row.balance}))??[]} loading={!result?.value} error={result?.error}/>;
+}
+export default function Accounts(){
+    const uid=useAuth().user?.uid;
+    const [state,setState]=useState<{uid:string;data?:CheckpointState;error?:string}>();
+    useEffect(()=>uid?onSnapshot(checkpointRef(uid),{includeMetadataChanges:true},snap=>{
+        if(!snap.metadata.fromCache)setState({uid,data:snap.exists()?snap.data() as CheckpointState:undefined});
+    },e=>setState({uid,error:e.message})):undefined,[uid]);
     const { card } = useLocalSearchParams<{ card?: string }>();
     useEffect(() => {
         if (card) {
@@ -27,6 +42,13 @@ export default function Accounts() {
             open("card", card);
         }
     }, [card]);
+    if(!uid||!state||state.uid!==uid)return <ActivityIndicator accessibilityLabel="Loading accounts"/>;
+    if(state.error)return <LedgerScreen title="Accounts"><Text accessibilityRole="alert">{state.error}</Text></LedgerScreen>;
+    if(!state.data)return <LegacyAccounts/>;
+    if(state.data.phase!=="ready")return <LedgerScreen title="Accounts"><Text>Closing balances need rebuilding.</Text><Button onPress={()=>router.push("/profile/storage")}>Open Data &amp; storage</Button></LedgerScreen>;
+    return <BoundedAccounts uid={uid} state={state.data}/>;
+}
+function AccountList({banks,cards,loading,error}:Balances){
     return (
         <LedgerScreen
             title="Accounts"
@@ -41,12 +63,12 @@ export default function Accounts() {
             }
         >
             <Text variant="titleMedium">Bank accounts</Text>
-            {banks.archiveError ? (
-                <Text accessibilityRole="alert">{banks.archiveError}</Text>
-            ) : banks.loading ? (
+            {error ? (
+                <Text accessibilityRole="alert">{error}</Text>
+            ) : loading ? (
                 <ActivityIndicator />
-            ) : banks.accounts.length ? (
-                banks.accounts.map((bank) => (
+            ) : banks.length ? (
+                banks.map((bank) => (
                     <List.Item
                         accessibilityRole="button"
                         key={bank.id}
@@ -63,12 +85,12 @@ export default function Accounts() {
             )}
             <Divider />
             <Text variant="titleMedium">Credit cards</Text>
-            {cards.archiveError ? (
-                <Text accessibilityRole="alert">{cards.archiveError}</Text>
-            ) : cards.loading ? (
+            {error ? (
+                <Text accessibilityRole="alert">{error}</Text>
+            ) : loading ? (
                 <ActivityIndicator />
-            ) : cards.visibleCreditCards.length ? (
-                cards.visibleCreditCards.map((card) => (
+            ) : cards.length ? (
+                cards.map((card) => (
                     <List.Item
                         accessibilityRole="button"
                         key={card.id}

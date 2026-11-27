@@ -15,7 +15,7 @@ const add = (map, id, amount) => {
 export async function rawMonth(store, month) {
     const groups = await Promise.all(families.map(async collection => {
         const result = [];
-        for (const document of await store.list(collection)) {
+        for (const document of await store.monthRows(collection,month)) {
             const data = unpack(document.fields);
             const dateMonth = monthOf(data.date);
             if (data.monthKey !== dateMonth) throw new Error("Audit required: inconsistent month key in " + collection);

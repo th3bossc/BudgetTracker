@@ -280,11 +280,11 @@ export default function Activity() {
             ) : pending ? (
                 <ActivityIndicator />
             ) : !rows.length ? (
-                <Text>
+                <><Text>
                     {search
                         ? "No matching entries."
                         : "No entries for this selection."}
-                </Text>
+                </Text>{(search || filterCount>0) && <Button onPress={()=>{setSearch("");setFilters(defaultFilters);changeScope(()=>setKind(""));}}>Clear search and filters</Button>}</>
             ) : null}
             <View>
                 {rows

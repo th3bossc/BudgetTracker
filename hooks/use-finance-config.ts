@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { subscribeToExpenseCategories } from "@/services/expense-category-service";
 import { subscribeToIncomeSources } from "@/services/income-source-service";
 import { subscribeToInvestmentTypes } from "@/services/investment-type-service";
@@ -32,12 +32,15 @@ export const useFinanceConfig = (): FinanceFilterData => {
 
 
     useEffect(() => {
-        const categoriesUnsub = subscribeToExpenseCategories(setCategories);
-        const paymentMethodsUnsub = subscribeToPaymentMethods(setPaymentMethods);
-        const incomeSourcesUnsub = subscribeToIncomeSources(setIncomeSources);
-        const investmentTypesUnsub = subscribeToInvestmentTypes(setInvestmentTypes);
-        const bankAccountsUnsub = subscribeToBankAccounts(setBankAccounts);
-        setLoading(false);
+        const waiting=new Set(["categories","sources","types","methods","banks"]);
+        const ready=<T,>(key:string,save:(rows:T[])=>void)=>(rows:T[])=>{
+            save(rows);waiting.delete(key);if(!waiting.size)setLoading(false);
+        };
+        const categoriesUnsub = subscribeToExpenseCategories(ready("categories",setCategories));
+        const paymentMethodsUnsub = subscribeToPaymentMethods(ready("methods",setPaymentMethods));
+        const incomeSourcesUnsub = subscribeToIncomeSources(ready("sources",setIncomeSources));
+        const investmentTypesUnsub = subscribeToInvestmentTypes(ready("types",setInvestmentTypes));
+        const bankAccountsUnsub = subscribeToBankAccounts(ready("banks",setBankAccounts));
 
         return () => {
             categoriesUnsub();
@@ -48,6 +51,7 @@ export const useFinanceConfig = (): FinanceFilterData => {
         }
     }, []);
 
+    return useMemo(()=>{
     const sortByNewest = <T extends { createdAt: Date }>(items: T[]) => (
         [...items].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
     );
@@ -74,4 +78,5 @@ export const useFinanceConfig = (): FinanceFilterData => {
         activePaymentMethods: activeOnly(sortedPaymentMethods),
         activeBankAccounts: activeOnly(sortedBankAccounts),
     };
+    },[loading,categories,incomeSources,investmentTypes,paymentMethods,bankAccounts]);
 };

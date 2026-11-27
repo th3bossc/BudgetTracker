@@ -23,6 +23,6 @@ export function commitRepayment(db:Firestore,uid:string,input:RepaymentInput){
         if(!category?.id || !originalMethod?.id)throw new Error("Original expense dimensions are missing.");
         const remaining=(left-amount)/100;
         transaction.set(receipt,{iouId:input.iouId,expense:raw.expense,category,originalMethod,date,monthKey:input.date.slice(0,7),amount:amount/100,amountPaise:amount,destination:input.destination,destinationId:input.destinationId,createdAt:serverTimestamp()});
-        transaction.update(iouRef,{legacyRecoveredPaise:raw.legacyRecoveredPaise??Math.max(0,toPaise(raw.initialAmount??raw.amountLeft)-left),amountLeft:remaining,isPaid:remaining===0,paidAt:remaining===0?date:null});
+        transaction.update(iouRef,{lastRepaymentId:input.key,legacyRecoveredPaise:raw.legacyRecoveredPaise??Math.max(0,toPaise(raw.initialAmount??raw.amountLeft)-left),amountLeft:remaining,isPaid:remaining===0,paidAt:remaining===0?date:null});
     });
 }

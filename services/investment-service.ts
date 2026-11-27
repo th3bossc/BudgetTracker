@@ -1,3 +1,5 @@
+import {synchronizedListener} from "./ledger-listener";
+import {invalidateClosing} from "./account-checkpoints";
 import type { Investment } from "@/types/schema";
 import type { InvestmentCreateInput, InvestmentUpdateInput } from "@/types/create";
 import type { InvestmentDB } from "@/types/firebase";
@@ -74,6 +76,7 @@ export const getInvestments = async (): Promise<Investment[]> => {
 export const addInvestment = async (
     input: InvestmentCreateInput
 ) => {
+    await invalidateClosing(getCurrentUserId(),input.date);
     const uid = getCurrentUserId();
 
     await addDoc(collection(db, 'users', uid, TABLE_NAME).withConverter(investmentConverter), {
@@ -87,6 +90,7 @@ export const updateInvestment = async (
     investmentId: string,
     updates: InvestmentUpdateInput,
 ) => {
+    await invalidateClosing(getCurrentUserId());
     const uid = getCurrentUserId();
 
     const payload: any = Object.fromEntries(
@@ -109,6 +113,7 @@ export const updateInvestment = async (
 export const deleteInvestment = async (
     investmentId: string,
 ) => {
+    await invalidateClosing(getCurrentUserId());
     const uid = getCurrentUserId();
 
     await deleteDoc(
@@ -127,10 +132,10 @@ export const subscribeToInvestments = (
         orderBy("date", "desc")
     );
 
-    const unsubscribe = onSnapshot(q, (snapshot) => {
+    const unsubscribe = synchronizedListener<Investment[]>(db,receive=>onSnapshot(q,{includeMetadataChanges:true}, (snapshot) => {
+        if(snapshot.metadata.fromCache && !snapshot.metadata.hasPendingWrites)return;
         const investments = snapshot.docs.map(doc => doc.data());
-        callback(investments);
-    });
-
+        receive(investments);
+    }),callback);
     return unsubscribe;
 };

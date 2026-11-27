@@ -8,7 +8,7 @@ export function bankMovements(data:{expenses:Expense[];incomes:Income[];investme
     const rows:Movement[]=[];
     const add=(bank:string|undefined,id:string,date:Date,amount:number,label:string)=>{if(bank)rows.push({id,bank,day:dateKey(date),paise:toPaise(amount),label});};
     data.expenses.forEach(row=>add(bankFor(row.paymentMethod.id),"expenses/"+row.id,row.date,-row.amount,row.description||"Expense"));
-    data.investments.forEach(row=>add(bankFor(row.paymentMethod?.id),"investments/"+row.id,row.date,-row.amount,row.name));
+    data.investments.forEach(row=>add(bankFor(row.paymentMethod?.id),"investments/"+row.id,row.date,-row.amount,row.name||"Investment"));
     data.incomes.forEach(row=>add(row.bankAccount?.id,"incomes/"+row.id,row.date,row.amount,row.description||"Income"));
     data.creditCardPayments.forEach(row=>add(row.bankAccount.id,"creditCardPayments/"+row.id,row.date,-row.amount,"Card payment"));
     data.transfers.forEach(row=>{add(row.fromBankAccount.id,"out/"+row.id,row.date,-row.amount,"Transfer out");add(row.toBankAccount.id,"in/"+row.id,row.date,row.amount,"Transfer in");});
