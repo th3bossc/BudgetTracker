@@ -5,6 +5,7 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import {
   Appbar,
+  SegmentedButtons,
   Surface,
   useTheme
 } from "react-native-paper";
@@ -35,10 +36,11 @@ export default function CreateExpensePage() {
       <Surface
         style={{
           flex: 1,
-          padding: 20,
+          padding: 16, gap: 16, width: "100%", maxWidth: 560, alignSelf: "center",
           backgroundColor: theme.colors.background,
         }}
       >
+        <SegmentedButtons value="expense" onValueChange={type => { if(type==="income") router.replace("/income/create"); if(type==="investment") router.replace("/investment/create"); }} buttons={[{value:"expense",label:"Expense"},{value:"income",label:"Income"},{value:"investment",label:"Investment"}]}/>
         <ExpenseForm
           onSubmit={handleSubmit}
           loading={loading}

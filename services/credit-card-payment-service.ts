@@ -26,6 +26,7 @@ import { getCurrentUserId } from "./firestore-helpers";
 const creditCardPaymentConverter: FirestoreDataConverter<CreditCardPayment> = {
     toFirestore(payment: CreditCardPayment): CreditCardPaymentDB {
         return {
+            ...(payment.statementId ? {statementId: payment.statementId}:{}),
             paymentMethod: payment.paymentMethod,
             bankAccount: payment.bankAccount,
             amount: payment.amount,
@@ -43,6 +44,7 @@ const creditCardPaymentConverter: FirestoreDataConverter<CreditCardPayment> = {
 
         return {
             id: snapshot.id,
+            statementId:data.statementId,
             paymentMethod: data.paymentMethod,
             bankAccount: data.bankAccount,
             amount: data.amount,

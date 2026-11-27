@@ -1,3 +1,4 @@
+import { Text as ErrorText } from "react-native-paper";
 import IncomeForm from "@/components/forms/income-form";
 import {
   getIncomes,
@@ -35,6 +36,7 @@ export default function EditIncomePage() {
     if (id) fetchIncome();
   }, [id]);
 
+  const [saveError, setSaveError] = useState("");
   const handleSubmit = async (data: IncomeUpdateInput) => {
     if (!id) return;
 
@@ -42,6 +44,8 @@ export default function EditIncomePage() {
       setLoading(true);
       await updateIncome(id, data);
       router.back();
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "Could not save. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -55,12 +59,13 @@ export default function EditIncomePage() {
       </Appbar.Header>
 
       <Surface
-        style={{
+        style={{ width: "100%", maxWidth: 560, alignSelf: "center",
           flex: 1,
           padding: 20,
           backgroundColor: theme.colors.background,
         }}
       >
+        {!!saveError && <ErrorText accessibilityRole="alert">{saveError}</ErrorText>}
         {initialLoading ? (
           <ActivityIndicator />
         ) : income ? (

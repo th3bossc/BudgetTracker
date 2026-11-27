@@ -1,0 +1,20 @@
+import assert from "node:assert/strict";
+import {defaultFilters as f, matchesActivity, filterError} from "../utils/activity-filters.ts";
+
+const day="2024-02-29";
+const expense={amount:125.5,category:{id:"food"},paymentMethod:{id:"debit"}};
+const matches=(filters,row=expense,bank)=>matchesActivity({...f,...filters},row,day,bank);
+assert.ok(matches({category:"food",method:"debit",min:"125.50",max:"125.50",from:day,to:day,bank:"bank"},expense,"bank"));
+assert.ok(!matches({category:"food",method:"card"}));
+assert.ok(!matches({max:"125.49"}));
+assert.ok(!matches({to:"2024-02-28"}));
+assert.ok(matches({source:"salary"},{source:{id:"salary"}}));
+assert.ok(matches({investment:"fund"},{type:{id:"fund"}}));
+assert.ok(matches({bank:"to"},{fromBankAccount:{id:"from"},toBankAccount:{id:"to"}}));
+assert.ok(matches({status:"paid"},{amountLeft:0}));
+assert.ok(matches({status:"open"},{amountLeft:5}));
+assert.ok(matches({min:"300",max:"300",bank:"bank"},{amountPaise:30000,destination:"bankAccounts",destinationId:"bank"}));
+assert.ok(filterError({...f,from:"2024-02-30"},"2024-02"));
+assert.ok(filterError({...f,min:"50",max:"49"},"2024-02"));
+assert.equal(filterError({...f,from:day,to:day},"2024-02"),"");
+console.log("Activity dimension, amount, status, bank and local date filters passed.");

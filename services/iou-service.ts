@@ -2,10 +2,11 @@ import type { IouCreateInput, IouUpdateInput } from "@/types/create";
 import type { IouDB } from "@/types/firebase";
 import type { Iou } from "@/types/schema";
 import { getMonthKey } from "@/utils/date";
+import { commitRepayment,type RepaymentInput } from "./repayment-transaction";
 import {
     addDoc,
     collection,
-    deleteDoc,
+    runTransaction,
     doc,
     FirestoreDataConverter,
     onSnapshot,
@@ -14,10 +15,10 @@ import {
     serverTimestamp,
     SnapshotOptions,
     Timestamp,
-    updateDoc,
+
     getDocs,
     query,
-    getDoc,
+
 } from "firebase/firestore";
 import { db } from "./firebase";
 import { getCurrentUserId } from "./firestore-helpers";
@@ -49,6 +50,7 @@ const iouConverter: FirestoreDataConverter<Iou> = {
 
         return {
             id: snapshot.id,
+            legacyRecoveredPaise: data.legacyRecoveredPaise,
             expense: data.expense,
             paymentMethod: data.paymentMethod,
             initialAmount: data.initialAmount ?? data.amountLeft,
@@ -62,6 +64,8 @@ const iouConverter: FirestoreDataConverter<Iou> = {
     },
 };
 
+export const recordRepayment=(input:RepaymentInput)=>commitRepayment(db,getCurrentUserId(),input);
+export const repaymentKey=()=>doc(collection(db,"users",getCurrentUserId(),"repayments")).id;
 export const getIous = async (): Promise<Iou[]> => {
     const uid = getCurrentUserId();
 
@@ -112,45 +116,41 @@ export const updateIou = async (
             : null;
     }
 
-    await updateDoc(
-        doc(db, "users", uid, TABLE_NAME, iouId),
-        payload,
-    );
-};
-
-export const markIouPaid = async (iouId: string) => {
-    const uid = getCurrentUserId();
-    const ref = doc(db, "users", uid, TABLE_NAME, iouId).withConverter(iouConverter);
-    const snapshot = await getDoc(ref);
-
-    if (!snapshot.exists()) {
-        throw new Error("IOU not found");
-    }
-
-    const current = snapshot.data();
-    const safeInitialAmount = current.initialAmount > 0
-        ? current.initialAmount
-        : current.amountLeft;
-
-    await updateDoc(
-        doc(db, "users", uid, TABLE_NAME, iouId),
-        {
-            initialAmount: safeInitialAmount,
-            isPaid: true,
-            amountLeft: 0,
-            paidAt: serverTimestamp(),
-        }
-    );
+    const ref=doc(db,"users",uid,TABLE_NAME,iouId);
+    await runTransaction(db,async transaction=>{
+        const row=await transaction.get(ref);
+        if(row.get("legacyRecoveredPaise")!==undefined)throw new Error("Use the dated repayment flow.");
+        transaction.update(ref,payload);
+    });
 };
 
 export const deleteIou = async (iouId: string) => {
-    const uid = getCurrentUserId();
-
-    await deleteDoc(
-        doc(db, "users", uid, TABLE_NAME, iouId),
-    );
+    const ref=doc(db,"users",getCurrentUserId(),TABLE_NAME,iouId);
+    await runTransaction(db,async transaction=>{
+        const row=await transaction.get(ref);
+        if(row.get("legacyRecoveredPaise")!==undefined) throw new Error("An IOU with dated repayments cannot be deleted.");
+        transaction.delete(ref);
+    });
 };
 
+export const subscribeToReportingIous=(callback:(rows:Iou[])=>void)=>{
+    const uid=getCurrentUserId();
+    let legacy:Iou[]|undefined,dated:Iou[]|undefined;
+    const emit=()=>{if(legacy && dated)callback([...legacy,...dated]);};
+    const stopLegacy=subscribeToIous(rows=>{
+        legacy=rows.map(row=>row.legacyRecoveredPaise===undefined?row:{...row,initialAmount:row.amountLeft+row.legacyRecoveredPaise/100});
+        emit();
+    });
+    const stopDated=onSnapshot(collection(db,"users",uid,"repayments"),snapshot=>{
+        dated=snapshot.docs.map(row=>{
+            const data=row.data();
+            return {id:row.id,expense:data.expense,initialAmount:(data.amountPaise ?? Math.round(data.amount*100))/100,amountLeft:0,createdAt:data.date.toDate(),createdMonthKey:data.monthKey,expenseMonthKey:data.monthKey,isPaid:true,
+                reportingBankId:data.destination==="bankAccounts"?data.destinationId:undefined,
+                reportingMethodId:data.originalMethod.id,paymentMethod:{id:data.destination==="paymentMethods"?data.destinationId:""}};
+        });emit();
+    });
+    return ()=>{stopLegacy();stopDated();};
+};
 export const subscribeToIous = (
     callback: (ious: Iou[]) => void
 ) => {

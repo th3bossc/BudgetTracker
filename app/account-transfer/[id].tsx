@@ -1,3 +1,4 @@
+import { Text as ErrorText } from "react-native-paper";
 import AccountTransferForm from "@/components/forms/account-transfer-form";
 import { getAccountTransfers, updateAccountTransfer } from "@/services/account-transfer-service";
 import type { AccountTransferUpdateInput } from "@/types/create";
@@ -29,11 +30,14 @@ export default function EditAccountTransferPage() {
         }
     }, [id]);
 
+    const [saveError, setSaveError] = useState("");
     const handleSubmit = async (data: AccountTransferUpdateInput) => {
         try {
             setLoading(true);
             await updateAccountTransfer(id as string, data);
             router.back();
+        } catch (error) {
+            setSaveError(error instanceof Error ? error.message : "Could not save. Please try again.");
         } finally {
             setLoading(false);
         }
@@ -47,12 +51,13 @@ export default function EditAccountTransferPage() {
             </Appbar.Header>
 
             <Surface
-                style={{
+                style={{ width: "100%", maxWidth: 560, alignSelf: "center",
                     flex: 1,
                     padding: 20,
                     backgroundColor: theme.colors.background,
                 }}
             >
+                {!!saveError && <ErrorText accessibilityRole="alert">{saveError}</ErrorText>}
                 {initialLoading ? (
                     <ActivityIndicator />
                 ) : transfer ? (

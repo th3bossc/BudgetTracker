@@ -5,6 +5,7 @@ import {
     addDoc,
     collection,
     deleteDoc,
+    deleteField,
     doc,
     FirestoreDataConverter,
     getDocs,
@@ -24,7 +25,7 @@ const bankAccountConverter: FirestoreDataConverter<BankAccount> = {
         return {
             name: account.name,
             openingBalance: account.openingBalance,
-            minimumBalance: account.minimumBalance,
+            ...(account.minimumBalance === undefined ? {} : {minimumBalance: account.minimumBalance}),
             isArchived: account.isArchived ?? false,
             createdAt: serverTimestamp(),
         };
@@ -79,7 +80,7 @@ export const updateBankAccount = async (
 
     await updateDoc(
         doc(db, "users", uid, TABLE_NAME, accountId),
-        updates
+        {...updates, ...("minimumBalance" in updates ? {minimumBalance: updates.minimumBalance ?? deleteField()} : {})}
     );
 };
 

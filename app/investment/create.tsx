@@ -1,3 +1,4 @@
+import { Text as ErrorText } from "react-native-paper";
 import InvestmentForm from "@/components/forms/investment-form";
 import { addInvestment } from "@/services/investment-service";
 import { InvestmentCreateInput } from "@/types/create";
@@ -11,11 +12,14 @@ export default function CreateInvestmentPage() {
   const theme = useTheme();
   const [loading, setLoading] = useState(false);
 
+  const [saveError, setSaveError] = useState("");
   const handleSubmit = async (data: InvestmentCreateInput) => {
     try {
       setLoading(true);
       await addInvestment(data);
       router.back();
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "Could not save. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -29,12 +33,13 @@ export default function CreateInvestmentPage() {
       </Appbar.Header>
 
       <Surface
-        style={{
+        style={{ width: "100%", maxWidth: 560, alignSelf: "center",
           flex: 1,
           padding: 20,
           backgroundColor: theme.colors.background,
         }}
       >
+        {!!saveError && <ErrorText accessibilityRole="alert">{saveError}</ErrorText>}
         <InvestmentForm
           onSubmit={handleSubmit}
           loading={loading}

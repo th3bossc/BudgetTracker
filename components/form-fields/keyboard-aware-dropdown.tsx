@@ -46,6 +46,8 @@ const KeyboardAwareDropdown = forwardRef<DropdownRef, DropdownProps>((props, ref
             return (
             <TouchableRipple
                 {...(touchableProps as any)}
+                accessibilityRole="button"
+                accessibilityLabel={typeof props.label === "string" ? props.label : undefined}
                 ref={touchableRef}
                 onPress={openAfterKeyboardDismisses}
             >
@@ -53,7 +55,7 @@ const KeyboardAwareDropdown = forwardRef<DropdownRef, DropdownProps>((props, ref
             </TouchableRipple>
             );
         }
-    ), [openAfterKeyboardDismisses]);
+    ), [openAfterKeyboardDismisses, props.label]);
 
     return <PaperDropdown {...props} ref={dropdownRef} Touchable={Touchable} />;
 });

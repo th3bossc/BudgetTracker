@@ -50,6 +50,7 @@ export interface PaymentMethodBase {
 }
 
 export interface CreditCardPaymentBase {
+    statementId?: string;
     paymentMethod: { id: string, name?: string };
     bankAccount: { id: string, name?: string };
     amount: number;
@@ -95,6 +96,9 @@ export interface PaymentChannelBudgetBase {
 }
 
 export interface IouBase {
+    legacyRecoveredPaise?: number;
+    reportingBankId?: string;
+    reportingMethodId?: string;
     expense: { id: string };
     paymentMethod: { id: string, name?: string };
     initialAmount: number;

@@ -6,7 +6,7 @@ import MonthGroupedList from "@/components/common/month-grouped-list";
 import DeleteConfirmationDialog from "@/components/delete-confirmation-dialog";
 import IousFiltersModal from "@/components/filter-modals/ious-filters";
 import { useIousData } from "@/hooks/use-ious-data";
-import { deleteIou, markIouPaid } from "@/services/iou-service";
+import { deleteIou } from "@/services/iou-service";
 import type { IouFilters } from "@/types/common";
 import { formatCurrency } from "@/utils/number";
 import { truncateText } from "@/utils/text";
@@ -71,16 +71,9 @@ export default function IousPage() {
         }
     }, [deleteId]);
 
-    const handleMarkAsPaid = useCallback(async (iouId: string) => {
-        try {
-            setProcessing(true);
-            await markIouPaid(iouId);
-        } catch (error) {
-            console.error("something went wrong while updating IOU", error);
-        } finally {
-            setProcessing(false);
-        }
-    }, []);
+    const handleMarkAsPaid = useCallback((iouId: string) => {
+        router.push({pathname:"/iou/repay" as never,params:{id:iouId}});
+    }, [router]);
 
     useEffect(() => {
         setExpandedMonthKeys(prev => {

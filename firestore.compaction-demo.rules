@@ -1,0 +1,22 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents/users/{uid} {
+    function owner() { return request.auth != null && request.auth.uid == uid; }
+    function worker() { return owner() && request.auth.token.get('compactionWorker', false); }
+    function lockPath() { return /databases/$(database)/documents/users/$(uid)/maintenance/active; }
+    function open(data) {
+      let local = data.date + duration.value(330, 'm');
+      let month = string(local.year()) + '-' + (local.month() < 10 ? '0' : '') + string(local.month());
+      return data.monthKey == month && (!exists(lockPath()) || get(lockPath()).data.month != month)
+        && !exists(/databases/$(database)/documents/users/$(uid)/monthlySummaries/$(month));
+    }
+    match /{family}/{id} {
+      allow read: if owner();
+      allow write: if worker();
+      allow create: if owner() && family in ['expenses','incomes','investments'] && open(request.resource.data);
+      allow update: if owner() && family in ['expenses','incomes','investments'] && open(resource.data) && open(request.resource.data);
+      allow delete: if owner() && family in ['expenses','incomes','investments'] && open(resource.data);
+      allow write: if owner() && !(family in ['expenses','incomes','investments','maintenance','monthlySummaries']) && !exists(lockPath());
+    }
+  }
+}

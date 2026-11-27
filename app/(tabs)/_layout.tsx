@@ -35,8 +35,8 @@ export default function TabLayout() {
                 },
 
                 tabBarLabelStyle: {
-                    fontWeight: '700',
-                    fontSize: 11,
+                    fontWeight: '600',
+                    fontSize: 12,
                     marginTop: 2,
                 }
 
@@ -45,7 +45,7 @@ export default function TabLayout() {
             <Tabs.Screen
                 name="home"
                 options={{
-                    title: "Dashboard",
+                    title: "Home",
                     tabBarIcon: ({ color, size }) => (
                         <MaterialCommunityIcons
                             name="view-dashboard"
@@ -59,6 +59,7 @@ export default function TabLayout() {
             <Tabs.Screen
                 name="data-sources"
                 options={{
+                    href: null,
                     title: "Data Sources",
                     tabBarIcon: ({ color, size }) => (
                         <MaterialCommunityIcons
@@ -115,6 +116,7 @@ export default function TabLayout() {
             <Tabs.Screen
                 name="finances"
                 options={{
+                    href: null,
                     title: "Finances",
                     tabBarIcon: ({ color, size }) => (
                         <MaterialCommunityIcons
@@ -132,6 +134,9 @@ export default function TabLayout() {
                     href: null,
                 }}
             />
+            <Tabs.Screen name="activity" options={{ title: "Activity", tabBarIcon: ({color,size}) => <MaterialCommunityIcons name="format-list-bulleted" color={color} size={size}/> }}/>
+            <Tabs.Screen name="plan" options={{ title: "Plan", tabBarIcon: ({color,size}) => <MaterialCommunityIcons name="calendar-month-outline" color={color} size={size}/> }}/>
+            <Tabs.Screen name="accounts" options={{ title: "Accounts", tabBarIcon: ({color,size}) => <MaterialCommunityIcons name="bank-outline" color={color} size={size}/> }}/>
         </Tabs>
     );
 }

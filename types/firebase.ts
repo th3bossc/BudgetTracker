@@ -46,6 +46,7 @@ export interface PaymentChannelBudgetDB extends PaymentChannelBudgetBase {
 }
 
 export interface IouDB {
+    legacyRecoveredPaise?: number;
     expense: IouBase["expense"];
     paymentMethod: IouBase["paymentMethod"];
     initialAmount: IouBase["initialAmount"];

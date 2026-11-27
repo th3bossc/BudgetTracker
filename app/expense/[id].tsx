@@ -71,7 +71,7 @@ export default function EditExpensePage() {
       </Appbar.Header>
 
       <Surface
-        style={{
+        style={{ width: "100%", maxWidth: 560, alignSelf: "center",
           flex: 1,
           padding: 20,
           backgroundColor: theme.colors.background,

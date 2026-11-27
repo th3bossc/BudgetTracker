@@ -1,5 +1,5 @@
 import IouForm from "@/components/forms/iou-form";
-import { getIous, markIouPaid, updateIou } from "@/services/iou-service";
+import { getIous, updateIou } from "@/services/iou-service";
 import type { IouUpdateInput } from "@/types/create";
 import type { Iou } from "@/types/schema";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -49,18 +49,7 @@ export default function EditIouPage() {
     }
   };
 
-  const handleMarkAsPaid = async () => {
-    if (!id)
-      return;
-
-    try {
-      setLoading(true);
-      await markIouPaid(id);
-      router.back();
-    } finally {
-      setLoading(false);
-    }
-  };
+  const handleMarkAsPaid = () => router.push({pathname:"/iou/repay" as never,params:{id}});
 
   return (
     <SafeAreaView style={{ flexGrow: 1, backgroundColor: theme.colors.background }}>
@@ -70,7 +59,7 @@ export default function EditIouPage() {
       </Appbar.Header>
 
       <Surface
-        style={{
+        style={{ width: "100%", maxWidth: 560, alignSelf: "center",
           flex: 1,
           padding: 20,
           gap: 16,
@@ -91,18 +80,18 @@ export default function EditIouPage() {
                 onPress={handleMarkAsPaid}
                 loading={loading}
               >
-                Mark as Paid
+                Record repayment
               </Button>
             )}
 
-            <IouForm
+            {iou.legacyRecoveredPaise === undefined ? <IouForm
               initialData={iou}
               expenseId={iou.expense.id}
               expenseMonthKey={iou.expenseMonthKey}
               createdMonthKey={iou.createdMonthKey}
               onSubmit={handleSubmit}
               loading={loading}
-            />
+            /> : <Text>Remaining: ₹{iou.amountLeft.toFixed(2)}. Recorded repayments are retained in the ledger.</Text>}
           </>
         ) : (
           <Text variant="bodyLarge">IOU not found.</Text>

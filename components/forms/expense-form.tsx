@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { View, Platform } from "react-native";
+import { ScrollView } from "react-native";
 import {
     TextInput,
     Button,
     HelperText,
     Divider,
 } from "react-native-paper";
-import DateTimePicker from "@react-native-community/datetimepicker";
+import TransactionDate from "@/components/form-fields/transaction-date";
 import { Dropdown } from "@/components/form-fields/keyboard-aware-dropdown";
 import { useFinanceConfig } from "@/hooks/use-finance-config";
 import { useRouter } from "expo-router";
@@ -46,7 +46,6 @@ export default function ExpenseForm({
         initialData?.paymentMethod.id ?? ""
     )
 
-    const [showDatePicker, setShowDatePicker] = useState<boolean>(false);
     const [error, setError] = useState<string | null>(null);
 
     const categoryOptions = [
@@ -60,14 +59,14 @@ export default function ExpenseForm({
     ]
 
     const handleSubmit = async () => {
-        if (!amount || !categoryId || !paymentMethodId) {
-            setError("Amount, payment method and category are required.");
+        if (!Number.isFinite(Number(amount)) || Number(amount) <= 0 || !categoryId || !paymentMethodId) {
+            setError(!(Number(amount) > 0) ? "Enter a positive amount." : !categoryId ? "Choose a category." : "Choose a payment method.");
             return;
         }
 
         const selectedCategory = categories.find(item => item.id === categoryId);
 
-        await onSubmit({
+        try { await onSubmit({
             amount: Number(amount),
             description,
             category: { id: categoryId, name: selectedCategory?.name },
@@ -77,12 +76,14 @@ export default function ExpenseForm({
         });
 
         setError(null);
+        } catch { setError("Could not save the expense. Your draft is still here."); }
     };
 
     return (
-        <View style={{ gap: 24 }}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 16, paddingBottom: 24 }}>
 
             <TextInput
+                autoFocus
                 label="Amount"
                 value={amount}
                 onChangeText={setAmount}
@@ -129,25 +130,7 @@ export default function ExpenseForm({
                 }}
             />
 
-            <TextInput
-                label="Date"
-                value={date.toDateString()}
-                mode="outlined"
-                right={<TextInput.Icon icon="calendar" />}
-                onPressIn={() => setShowDatePicker(true)}
-            />
-
-            {showDatePicker && (
-                <DateTimePicker
-                    value={date}
-                    mode="date"
-                    display={Platform.OS === "ios" ? "inline" : "default"}
-                    onChange={(_, selectedDate) => {
-                        setShowDatePicker(false);
-                        if (selectedDate) setDate(selectedDate);
-                    }}
-                />
-            )}
+            <TransactionDate date={date} onChange={setDate}/>
 
             {error && (
                 <HelperText type="error" visible>
@@ -161,11 +144,12 @@ export default function ExpenseForm({
                 mode="contained"
                 onPress={handleSubmit}
                 loading={loading}
+                disabled={loading}
                 contentStyle={{ paddingVertical: 8 }}
             >
                 {initialData ? "Update Expense" : "Create Expense"}
             </Button>
 
-        </View>
+        </ScrollView>
     );
 }

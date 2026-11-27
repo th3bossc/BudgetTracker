@@ -1,0 +1,35 @@
+import assert from "node:assert/strict";
+import { initializeApp,deleteApp } from "firebase/app";
+import { connectFirestoreEmulator,getFirestore,doc,setDoc,getDoc,getDocs,collection,terminate } from "firebase/firestore";
+import { commitOccurrence } from "../services/occurrence-transaction.ts";
+import { commitRepayment } from "../services/repayment-transaction.ts";
+const projectId="demo-budgettracker", uid="occurrence-"+Date.now();
+const clients=["first","second"].map(name=>{
+    const app=initializeApp({projectId,apiKey:"demo",appId:"demo"},name);
+    const db=getFirestore(app);connectFirestoreEmulator(db,"127.0.0.1",8180,{mockUserToken:{sub:uid}});return {app,db};
+});
+const db=clients[0].db;
+const item={id:"bill",kind:"expenses",next:"2024-01-31",cadence:"monthly",anchorDay:31,title:"Bill",template:{amount:1000,description:"Fixture",category:{id:"bills"},paymentMethod:{id:"bank"}}};
+await setDoc(doc(db,"users",uid,"schedules",item.id),item);
+await Promise.all(clients.map(client=>commitOccurrence(client.db,uid,item,"record")));
+assert.equal((await getDocs(collection(db,"users",uid,"expenses"))).size,1);
+assert.equal((await getDoc(doc(db,"users",uid,"schedules",item.id))).get("next"),"2024-02-29");
+await assert.rejects(commitOccurrence(db,uid,item,"skip"));
+await commitOccurrence(db,uid,{...item,next:"2024-02-29"},"skip");
+assert.equal((await getDoc(doc(db,"users",uid,"schedules",item.id))).get("next"),"2024-03-31");
+assert.equal((await getDocs(collection(db,"users",uid,"expenses"))).size,1);
+const bank=doc(db,"users",uid,"bankAccounts","bank"), expense=doc(db,"users",uid,"expenses","purchase"),iou=doc(db,"users",uid,"ious","iou");
+await setDoc(bank,{name:"Fixture bank"});await setDoc(expense,{amount:1200,category:{id:"food"},paymentMethod:{id:"card"}});
+await setDoc(iou,{initialAmount:1200,amountLeft:1100,expense:{id:"purchase"},paymentMethod:{id:"card"},createdMonthKey:"2026-10"});
+const payment={iouId:"iou",key:"repay-1",date:"2026-11-01",amount:300,destination:"bankAccounts",destinationId:"bank"};
+const attempts=await Promise.allSettled(clients.map(client=>commitRepayment(client.db,uid,payment)));
+assert.equal(attempts.filter(result=>result.status==="fulfilled").length,1);
+assert.equal((await getDoc(iou)).get("amountLeft"),800);
+assert.equal((await getDoc(iou)).get("legacyRecoveredPaise"),10000);
+await assert.rejects(commitRepayment(db,uid,{...payment,key:"too-much",amount:801}));
+await commitRepayment(db,uid,{...payment,key:"pay-rest",amount:800});
+assert.equal((await getDoc(iou)).get("isPaid"),true);
+assert.equal((await getDoc(iou)).get("legacyRecoveredPaise"),10000);
+assert.equal((await getDocs(collection(db,"users",uid,"repayments"))).size,2);
+for(const client of clients){await terminate(client.db);await deleteApp(client.app);}
+console.log("Passed: concurrent confirmation creates one expense, conflicts rejected, skipped occurrence creates no actual.");

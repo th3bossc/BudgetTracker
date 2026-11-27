@@ -1,23 +1,43 @@
+import { useAuth } from "@/hooks/use-auth";
+import Loading from "@/components/common/loading";
 import { AuthProvider } from "@/providers/auth-provider";
-import { Stack } from "expo-router";
+import { Redirect, Stack, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import Constants from "expo-constants";
 import { ComponentType, useEffect, useState } from "react";
-import { useColorScheme } from "react-native";
-import { PaperProvider, MD3LightTheme, MD3DarkTheme } from "react-native-paper";
+import { Platform, useColorScheme } from "react-native";
+import { configureFonts, useTheme, PaperProvider, MD3LightTheme, MD3DarkTheme } from "react-native-paper";
 import "react-native-reanimated";
 import { registerTranslation } from "react-native-paper-dates";
 import { DATE_PICKER_TRANSLATIONS } from "@/translations/root";
 import { PaperThemes } from "@/constants/theme";
 
-const lightTheme = { ...MD3LightTheme, ...PaperThemes.light, fonts: MD3LightTheme.fonts };
-const darkTheme = { ...MD3DarkTheme, ...PaperThemes.dark, fonts: MD3DarkTheme.fonts };
+const fonts = configureFonts({ config: {
+  headlineSmall: { fontSize: 28, lineHeight: 35, fontWeight: "600", letterSpacing: -0.7 },
+  headlineLarge: { fontSize: 38, lineHeight: 46, fontWeight: "600", letterSpacing: -1 },
+  titleLarge: { fontSize: 21, lineHeight: 28, fontWeight: "600", letterSpacing: -0.35 },
+  titleMedium: { fontSize: 16, lineHeight: 23, fontWeight: "600" },
+  bodyMedium: { fontSize: 15, lineHeight: 22, letterSpacing: 0.1 },
+  labelLarge: { fontSize: 14, lineHeight: 20, fontWeight: "600" },
+}});
+
+const lightTheme = { ...MD3LightTheme, ...PaperThemes.light, fonts };
+const darkTheme = { ...MD3DarkTheme, ...PaperThemes.dark, fonts };
 
 registerTranslation('en', DATE_PICKER_TRANSLATIONS.en)
 
+function AppRoutes() {
+  const { colors } = useTheme();
+  const {user, loading} = useAuth();
+  const [route] = useSegments();
+  if (loading) return <Loading />;
+  if (!user && route && !["login", "register", "oauthredirect"].includes(route)) return <Redirect href="/login" />;
+  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }} />;
+}
+
 export default function RootLayout() {
   const scheme = useColorScheme();
-  const notificationsSupported = Constants.appOwnership !== "expo";
+  const notificationsSupported = Platform.OS !== "web" && Constants.appOwnership !== "expo";
   const [NotificationBootstrap, setNotificationBootstrap] = useState<ComponentType | null>(null);
 
   useEffect(() => {
@@ -46,7 +66,7 @@ export default function RootLayout() {
     <PaperProvider theme={theme}>
       <AuthProvider>
         {NotificationBootstrap ? <NotificationBootstrap /> : null}
-        <Stack screenOptions={{ headerShown: false }} />
+        <AppRoutes />
         <StatusBar style="auto" />
       </AuthProvider>
     </PaperProvider>

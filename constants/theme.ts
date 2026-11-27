@@ -7,14 +7,14 @@ import { Platform } from 'react-native';
 
 export const Colors = {
   light: {
-    text: '#171A1F', background: '#F5F6FA', tint: '#635BFF', icon: '#687184',
-    tabIconDefault: '#687184', tabIconSelected: '#635BFF', surface: '#FFFFFF',
-    surfaceVariant: '#EAEBF3', outline: '#D7D9E3', positive: '#168B68', negative: '#D34F68',
+    text: '#192822', background: '#F5F6F1', tint: '#146858', icon: '#53675A',
+    tabIconDefault: '#53675A', tabIconSelected: '#146858', surface: '#FFFFFF',
+    surfaceVariant: '#E5ECE5', outline: '#CFD9CF', positive: '#226F58', negative: '#A13C42',
   },
   dark: {
-    text: '#F3F4FA', background: '#101117', tint: '#A49CFF', icon: '#A3A5B5',
-    tabIconDefault: '#A3A5B5', tabIconSelected: '#A49CFF', surface: '#191A23',
-    surfaceVariant: '#242530', outline: '#393A48', positive: '#5CD6AE', negative: '#FF7489',
+    text: '#EAF4EB', background: '#111B18', tint: '#81DBBF', icon: '#ADBCB2',
+    tabIconDefault: '#ADBCB2', tabIconSelected: '#81DBBF', surface: '#1A2722',
+    surfaceVariant: '#283A31', outline: '#374B40', positive: '#5CD6AE', negative: '#FF7489',
   },
 };
 
@@ -23,28 +23,28 @@ export const PaperThemes = {
     dark: false,
     roundness: 8,
     colors: {
-      primary: '#635BFF', onPrimary: '#FFFFFF', primaryContainer: '#E7E5FF', onPrimaryContainer: '#211A83',
-      secondary: '#7662D9', onSecondary: '#FFFFFF', secondaryContainer: '#EEE9FF', onSecondaryContainer: '#2D205F',
-      tertiary: '#168B68', onTertiary: '#FFFFFF', tertiaryContainer: '#C8F3E4', onTertiaryContainer: '#003829',
-      error: '#D34F68', onError: '#FFFFFF', errorContainer: '#FFE0E5', onErrorContainer: '#601827',
-      background: '#F5F6FA', onBackground: '#171A1F', surface: '#FFFFFF', onSurface: '#171A1F',
-      surfaceVariant: '#EAEBF3', onSurfaceVariant: '#5F6372', outline: '#777B8A', outlineVariant: '#D7D9E3',
-      inverseSurface: '#2B2C36', inverseOnSurface: '#F1F0F7', inversePrimary: '#C2BCFF', shadow: '#000000',
-      scrim: '#000000', backdrop: 'rgba(20, 20, 30, 0.4)', elevation: { level0: 'transparent', level1: '#FAFAFE', level2: '#F5F5FC', level3: '#F0F0FA', level4: '#EDEDF7', level5: '#E9E9F4' },
+      primary: '#146858', onPrimary: '#FFFFFF', primaryContainer: '#C9EFDF', onPrimaryContainer: '#103E33',
+      secondary: '#805329', onSecondary: '#FFFFFF', secondaryContainer: '#FAE6D0', onSecondaryContainer: '#412A16',
+      tertiary: '#226F58', onTertiary: '#FFFFFF', tertiaryContainer: '#C8F3E4', onTertiaryContainer: '#003829',
+      error: '#A13C42', onError: '#FFFFFF', errorContainer: '#FFE0E5', onErrorContainer: '#601827',
+      background: '#F5F6F1', onBackground: '#192822', surface: '#FFFFFF', onSurface: '#192822',
+      surfaceVariant: '#E5ECE5', onSurfaceVariant: '#4E6056', outline: '#708176', outlineVariant: '#CFD9CF',
+      inverseSurface: '#27362D', inverseOnSurface: '#F1F0F7', inversePrimary: '#89DEC3', shadow: '#000000',
+      scrim: '#000000', backdrop: 'rgba(20, 20, 30, 0.4)', elevation: { level0: 'transparent', level1: '#F7FAF5', level2: '#F1F6EF', level3: '#EAF1E9', level4: '#E6EEE5', level5: '#E1EBE1' },
     },
   },
   dark: {
     dark: true,
     roundness: 8,
     colors: {
-      primary: '#A49CFF', onPrimary: '#211A5C', primaryContainer: '#393184', onPrimaryContainer: '#E7E3FF',
-      secondary: '#C1B5FF', onSecondary: '#30245F', secondaryContainer: '#493D79', onSecondaryContainer: '#EEE8FF',
+      primary: '#81DBBF', onPrimary: '#062F25', primaryContainer: '#174637', onPrimaryContainer: '#C3F5DC',
+      secondary: '#E5BD92', onSecondary: '#3D2B19', secondaryContainer: '#513922', onSecondaryContainer: '#FBE3CB',
       tertiary: '#5CD6AE', onTertiary: '#003829', tertiaryContainer: '#00513D', onTertiaryContainer: '#B7F2DA',
       error: '#FF7489', onError: '#601827', errorContainer: '#812D41', onErrorContainer: '#FFD9DF',
-      background: '#101117', onBackground: '#F3F4FA', surface: '#191A23', onSurface: '#F3F4FA',
-      surfaceVariant: '#242530', onSurfaceVariant: '#C2C3D1', outline: '#8B8D9D', outlineVariant: '#393A48',
-      inverseSurface: '#E7E7F0', inverseOnSurface: '#292A34', inversePrimary: '#5147C9', shadow: '#000000',
-      scrim: '#000000', backdrop: 'rgba(0, 0, 0, 0.55)', elevation: { level0: 'transparent', level1: '#1D1E28', level2: '#20212B', level3: '#23242F', level4: '#252631', level5: '#282934' },
+      background: '#111B18', onBackground: '#EAF4EB', surface: '#1A2722', onSurface: '#EAF4EB',
+      surfaceVariant: '#283A31', onSurfaceVariant: '#B6C7BC', outline: '#8B9D90', outlineVariant: '#374B40',
+      inverseSurface: '#E7E7F0', inverseOnSurface: '#292A34', inversePrimary: '#1B6958', shadow: '#000000',
+      scrim: '#000000', backdrop: 'rgba(0, 0, 0, 0.55)', elevation: { level0: 'transparent', level1: '#203029', level2: '#26362E', level3: '#2A3B32', level4: '#2C3E34', level5: '#304337' },
     },
   },
 };

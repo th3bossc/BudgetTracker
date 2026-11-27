@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { View, Platform } from "react-native";
+import { ScrollView } from "react-native";
 import {
     TextInput,
     Button,
     HelperText,
     Divider,
 } from "react-native-paper";
-import DateTimePicker from "@react-native-community/datetimepicker";
+import TransactionDate from "@/components/form-fields/transaction-date";
 import { Dropdown } from "@/components/form-fields/keyboard-aware-dropdown";
 import { useFinanceConfig } from "@/hooks/use-finance-config";
 import { useRouter } from "expo-router";
@@ -45,7 +45,6 @@ export default function IncomeForm({
         initialData?.date ?? new Date()
     );
 
-    const [showDatePicker, setShowDatePicker] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
     const sourceOptions = [
@@ -77,7 +76,7 @@ export default function IncomeForm({
     };
 
     return (
-        <View style={{ gap: 24 }}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 16, paddingBottom: 24 }}>
 
             <TextInput
                 label="Amount"
@@ -126,25 +125,7 @@ export default function IncomeForm({
                 }}
             />
 
-            <TextInput
-                label="Date"
-                value={date.toDateString()}
-                mode="outlined"
-                right={<TextInput.Icon icon="calendar" />}
-                onPressIn={() => setShowDatePicker(true)}
-            />
-
-            {showDatePicker && (
-                <DateTimePicker
-                    value={date}
-                    mode="date"
-                    display={Platform.OS === "ios" ? "inline" : "default"}
-                    onChange={(_, selectedDate) => {
-                        setShowDatePicker(false);
-                        if (selectedDate) setDate(selectedDate);
-                    }}
-                />
-            )}
+            <TransactionDate date={date} onChange={setDate}/>
 
             {error && (
                 <HelperText type="error" visible>
@@ -157,12 +138,12 @@ export default function IncomeForm({
             <Button
                 mode="contained"
                 onPress={handleSubmit}
-                loading={loading}
+                loading={loading} disabled={loading}
                 contentStyle={{ paddingVertical: 8 }}
             >
                 {initialData ? "Update Income" : "Create Income"}
             </Button>
 
-        </View>
+        </ScrollView>
     );
 }

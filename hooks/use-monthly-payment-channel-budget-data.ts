@@ -1,8 +1,9 @@
+import { useArchivedMonths } from "./use-archived-months";
 import { Expense, Iou, PaymentChannelBudget, PaymentMethod } from "@/types/schema";
 import { useEffect, useMemo, useState } from "react";
 import { useFinanceConfig } from "./use-finance-config";
 import { subscribeToExpenses } from "@/services/expense-service";
-import { subscribeToIous } from "@/services/iou-service";
+import { subscribeToReportingIous as subscribeToIous } from "@/services/iou-service";
 import { subscribeToMonthlyPaymentChannelBudgets } from "@/services/payment-channel-budget-service";
 import { getIouOutstandingAmount, getIouRecoveredAmount } from "@/utils/iou";
 
@@ -19,6 +20,9 @@ interface MonthlyPaymentChannelBudgetData {
 }
 
 export const useMonthlyPaymentChannelBudgetData = (monthKey: string): MonthlyPaymentChannelBudgetData => {
+    const archive=useArchivedMonths();
+    const frozen=archive.reports.get(monthKey);
+    const linked=useMemo(()=>new Map(Array.from(archive.reports.values()).flatMap(report=>Object.entries(report.linkedExpenses))),[archive.reports]);
     const [computationLoading, setComputationLoading] = useState<boolean>(false);
     const [budgetUsed, setBudgetUsed] = useState<PaymentChannelBudgetUsed[]>([]);
 
@@ -68,7 +72,7 @@ export const useMonthlyPaymentChannelBudgetData = (monthKey: string): MonthlyPay
                     return acc;
 
                 const recovered = getIouRecoveredAmount(iou);
-                const methodId = iou.paymentMethod.id;
+                const methodId = iou.reportingMethodId || linked.get(iou.expense.id)?.method || expensesById[iou.expense.id]?.paymentMethod.id || iou.paymentMethod.id;
                 acc[methodId] = (acc[methodId] ?? 0) + recovered;
                 return acc;
             }, {});
@@ -78,16 +82,14 @@ export const useMonthlyPaymentChannelBudgetData = (monthKey: string): MonthlyPay
                     return acc;
 
                 const expense = expensesById[iou.expense.id];
-                if (!expense)
-                    return acc;
-
+                const methodId = linked.get(iou.expense.id)?.method ?? expense?.paymentMethod.id;
+                if (!methodId) return acc;
                 const pending = getIouOutstandingAmount(iou);
-                const methodId = expense.paymentMethod.id;
                 acc[methodId] = (acc[methodId] ?? 0) + pending;
                 return acc;
             }, {});
 
-            const referencedMethodIds = new Set<string>();
+            const referencedMethodIds = new Set([...Object.keys(frozen?.breakdown.paymentMethod??{}),...Object.keys(iouRecoveredByMethod),...Object.keys(iouPendingByMethod)]);
             budgets.forEach(budget => referencedMethodIds.add(budget.paymentMethod.id));
             expenses
                 .filter(expense => expense.monthKey === monthKey)
@@ -103,7 +105,7 @@ export const useMonthlyPaymentChannelBudgetData = (monthKey: string): MonthlyPay
             const computed: PaymentChannelBudgetUsed[] = paymentMethods
                 .filter(method => !method.isArchived || referencedMethodIds.has(method.id))
                 .map(method => {
-                const totalSpent = expenses
+                const totalSpent = frozen ? (frozen.breakdown.paymentMethod[method.id]??0)/100 : expenses
                     .filter(item => item.monthKey === monthKey && item.paymentMethod.id === method.id)
                     .reduce((sum, item) => sum + item.amount, 0);
 
@@ -112,9 +114,9 @@ export const useMonthlyPaymentChannelBudgetData = (monthKey: string): MonthlyPay
                 const amountUsed = totalSpent - recovered;
 
                 return {
-                    paymentMethod: method,
+                    paymentMethod: frozen ? {...method,name:frozen.names['method/'+method.id]??method.name} : method,
                     amountUsed,
-                    budget: budgetsByMethod[method.id] ?? 0,
+                    budget: frozen ? (frozen.limits['method/'+method.id]??0)/100 : budgetsByMethod[method.id] ?? 0,
                     amountPending: pending,
                 };
                 });
@@ -125,10 +127,10 @@ export const useMonthlyPaymentChannelBudgetData = (monthKey: string): MonthlyPay
         } finally {
             setComputationLoading(false);
         }
-    }, [configLoading, monthKey, budgets, expenses, ious, paymentMethods]);
+    }, [linked, frozen, configLoading, monthKey, budgets, expenses, ious, paymentMethods]);
 
     return {
         budgetUsed,
-        loading,
+        loading: loading || archive.pending,
     };
 };

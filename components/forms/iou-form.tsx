@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { View } from "react-native";
+import { ScrollView } from "react-native";
 import {
     Button,
     Divider,
@@ -108,7 +108,7 @@ export default function IouForm({
     };
 
     return (
-        <View style={{ gap: 24 }}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 16, paddingBottom: 24 }}>
             <TextInput
                 label="Initial IOU Amount"
                 value={initialAmount}
@@ -170,11 +170,11 @@ export default function IouForm({
             <Button
                 mode="contained"
                 onPress={handleSubmit}
-                loading={loading}
+                loading={loading} disabled={loading}
                 contentStyle={{ paddingVertical: 8 }}
             >
                 {initialData ? "Update IOU" : "Create IOU"}
             </Button>
-        </View>
+        </ScrollView>
     );
 }

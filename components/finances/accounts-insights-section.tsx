@@ -191,7 +191,7 @@ export default function AccountsInsightsSection({
                                         </Text>
                                     )}
                                     <Text variant="bodySmall">
-                                        Available Balance: {formatCurrency(card.availableCredit ?? 0)}
+                                        {card.availableCredit === null ? "Limit unset" : "Available credit: " + formatCurrency(card.availableCredit)}
                                     </Text>
                                     <Text variant="bodySmall">
                                         Liability Balance: {formatCurrency(card.liabilityBalance)}

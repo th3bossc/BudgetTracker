@@ -80,7 +80,7 @@ export default function CreateIouPage() {
       </Appbar.Header>
 
       <Surface
-        style={{
+        style={{ width: "100%", maxWidth: 560, alignSelf: "center",
           flex: 1,
           padding: 20,
           gap: 16,

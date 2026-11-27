@@ -1,3 +1,4 @@
+import { Text as ErrorText } from "react-native-paper";
 import BankAccountForm from "@/components/forms/bank-account-form";
 import { getBankAccounts, updateBankAccount } from "@/services/bank-account-service";
 import type { BankAccountUpdateInput } from "@/types/create";
@@ -29,11 +30,14 @@ export default function EditBankAccountPage() {
         }
     }, [id]);
 
+    const [saveError, setSaveError] = useState("");
     const handleSubmit = async (data: BankAccountUpdateInput) => {
         try {
             setLoading(true);
             await updateBankAccount(id as string, data);
             router.back();
+        } catch (error) {
+            setSaveError(error instanceof Error ? error.message : "Could not save. Please try again.");
         } finally {
             setLoading(false);
         }
@@ -53,6 +57,7 @@ export default function EditBankAccountPage() {
                     backgroundColor: theme.colors.background,
                 }}
             >
+                {!!saveError && <ErrorText accessibilityRole="alert">{saveError}</ErrorText>}
                 {initialLoading ? (
                     <ActivityIndicator />
                 ) : account ? (

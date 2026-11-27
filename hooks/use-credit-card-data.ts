@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
+import { useArchivedMonths } from "./use-archived-months";
+import { rawOnly, archivedCardCharges } from "@/utils/archived-months";
 import { subscribeToExpenses } from "@/services/expense-service";
 import { subscribeToInvestments } from "@/services/investment-service";
 import { subscribeToPaymentMethods } from "@/services/payment-method-service";
 import { subscribeToCreditCardPayments } from "@/services/credit-card-payment-service";
-import { subscribeToIous } from "@/services/iou-service";
+import { subscribeToReportingIous as subscribeToIous } from "@/services/iou-service";
 import { CreditCardPayment, Expense, Iou, Investment, PaymentMethod } from "@/types/schema";
 import { getIouRecoveredAmount } from "@/utils/iou";
 
@@ -19,20 +21,28 @@ export interface CreditCardComputed extends PaymentMethod {
 }
 
 export const useCreditCardData = (monthKey?: string) => {
+    const archive=useArchivedMonths();
     const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
-    const [expenses, setExpenses] = useState<Expense[]>([]);
-    const [investments, setInvestments] = useState<Investment[]>([]);
+    const [allExpenses, setExpenses] = useState<Expense[]>([]);
+    const expenses=useMemo(()=>rawOnly(allExpenses,archive.reports),[allExpenses,archive.reports]);
+    const [allInvestments, setInvestments] = useState<Investment[]>([]);
+    const investments=useMemo(()=>rawOnly(allInvestments,archive.reports),[allInvestments,archive.reports]);
     const [payments, setPayments] = useState<CreditCardPayment[]>([]);
     const [ious, setIous] = useState<Iou[]>([]);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        const methodsUnsub = subscribeToPaymentMethods(setPaymentMethods);
-        const expensesUnsub = subscribeToExpenses(setExpenses);
-        const investmentsUnsub = subscribeToInvestments(setInvestments);
-        const paymentsUnsub = subscribeToCreditCardPayments(setPayments);
-        const iousUnsub = subscribeToIous(setIous);
-        setLoading(false);
+        const waiting = new Set(["setPaymentMethods", "setExpenses", "setInvestments", "setPayments", "setIous"]);
+        const ready = <Value,>(name: string, save: (value: Value) => void) => (value: Value) => {
+            save(value);
+            waiting.delete(name);
+            if (!waiting.size) setLoading(false);
+        };
+        const methodsUnsub = subscribeToPaymentMethods(ready("setPaymentMethods", setPaymentMethods));
+        const expensesUnsub = subscribeToExpenses(ready("setExpenses", setExpenses));
+        const investmentsUnsub = subscribeToInvestments(ready("setInvestments", setInvestments));
+        const paymentsUnsub = subscribeToCreditCardPayments(ready("setPayments", setPayments));
+        const iousUnsub = subscribeToIous(ready("setIous", setIous));
 
         return () => {
             methodsUnsub();
@@ -53,7 +63,7 @@ export const useCreditCardData = (monthKey?: string) => {
                 const totalInvestmentCharges = investments
                     .filter(item => item.paymentMethod?.id === method.id)
                     .reduce((sum, item) => sum + item.amount, 0);
-                const totalCharges = totalExpenseCharges + totalInvestmentCharges;
+                const totalCharges = totalExpenseCharges + totalInvestmentCharges + archivedCardCharges(archive.reports.values(),method.id);
                 const totalPayments = payments
                     .filter(item => item.paymentMethod.id === method.id)
                     .reduce((sum, item) => sum + item.amount, 0);
@@ -76,7 +86,7 @@ export const useCreditCardData = (monthKey?: string) => {
                         .filter(item => item.monthKey === monthKey && item.paymentMethod?.id === method.id)
                         .reduce((sum, item) => sum + item.amount, 0)
                     : 0;
-                const monthlyCharges = monthlyExpenseCharges + monthlyInvestmentCharges;
+                const monthlyCharges = monthlyExpenseCharges + monthlyInvestmentCharges + (archive.reports.get(monthKey??"")?.cardDelta[method.id]??0)/100;
                 const monthlyPayments = monthKey
                     ? payments
                         .filter(item => item.monthKey === monthKey && item.paymentMethod.id === method.id)
@@ -93,11 +103,11 @@ export const useCreditCardData = (monthKey?: string) => {
                         : false,
                     monthlyCharges,
                     monthlyPayments,
-                    monthlyNetChange: monthlyCharges - monthlyPayments,
+                    monthlyNetChange: monthlyCharges - monthlyPayments - ious.filter(item=>item.createdMonthKey===monthKey && item.paymentMethod.id===method.id).reduce((sum,item)=>sum+getIouRecoveredAmount(item),0),
                 };
             })
             .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
-    }, [expenses, investments, ious, monthKey, paymentMethods, payments]);
+    }, [archive.reports, expenses, investments, ious, monthKey, paymentMethods, payments]);
 
     const paymentsByBankAccountId = useMemo<Record<string, number>>(() => {
         return payments.reduce<Record<string, number>>((acc, payment) => {
@@ -127,7 +137,7 @@ export const useCreditCardData = (monthKey?: string) => {
         }
 
         const getIouMonthKey = (iou: Iou) => iou.createdMonthKey || iou.expenseMonthKey;
-        const referencedCardIds = new Set<string>();
+        const referencedCardIds = new Set(Object.keys(archive.reports.get(monthKey)?.cardDelta??{}));
         expenses
             .filter(expense => expense.monthKey === monthKey)
             .forEach(expense => referencedCardIds.add(expense.paymentMethod.id));
@@ -142,12 +152,12 @@ export const useCreditCardData = (monthKey?: string) => {
             .forEach(iou => referencedCardIds.add(iou.paymentMethod.id));
 
         return creditCards.filter(card => !card.isArchived || referencedCardIds.has(card.id));
-    }, [creditCards, expenses, investments, ious, monthKey, payments]);
+    }, [archive.reports,creditCards, expenses, investments, ious, monthKey, payments]);
 
     return {
-        loading,
+        loading: loading || archive.pending, archiveError:archive.error, archiveReports:archive.reports,
         creditCards,
-        visibleCreditCards,
+        visibleCreditCards, expenses, investments,
         payments,
         paymentsByBankAccountId,
         monthlyPaymentsByBankAccountId,

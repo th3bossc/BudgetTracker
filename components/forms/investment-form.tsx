@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { View, Platform } from "react-native";
+import { ScrollView } from "react-native";
 import {
     TextInput,
     Button,
     HelperText,
     Divider,
 } from "react-native-paper";
-import DateTimePicker from "@react-native-community/datetimepicker";
+import TransactionDate from "@/components/form-fields/transaction-date";
 import { Dropdown } from "@/components/form-fields/keyboard-aware-dropdown";
 import { useFinanceConfig } from "@/hooks/use-finance-config";
 import { useRouter } from "expo-router";
@@ -48,7 +48,6 @@ export default function InvestmentForm({
         initialData?.date ?? new Date()
     );
 
-    const [showDatePicker, setShowDatePicker] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
     const typeOptions = [
@@ -84,7 +83,7 @@ export default function InvestmentForm({
     };
 
     return (
-        <View style={{ gap: 24 }}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 16, paddingBottom: 24 }}>
 
             <TextInput
                 label="Investment Name"
@@ -133,25 +132,7 @@ export default function InvestmentForm({
                 mode="outlined"
             />
 
-            <TextInput
-                label="Date"
-                value={date.toDateString()}
-                mode="outlined"
-                right={<TextInput.Icon icon="calendar" />}
-                onPressIn={() => setShowDatePicker(true)}
-            />
-
-            {showDatePicker && (
-                <DateTimePicker
-                    value={date}
-                    mode="date"
-                    display={Platform.OS === "ios" ? "inline" : "default"}
-                    onChange={(_, selectedDate) => {
-                        setShowDatePicker(false);
-                        if (selectedDate) setDate(selectedDate);
-                    }}
-                />
-            )}
+            <TransactionDate date={date} onChange={setDate}/>
 
             <TextInput
                 label="Description"
@@ -171,12 +152,12 @@ export default function InvestmentForm({
             <Button
                 mode="contained"
                 onPress={handleSubmit}
-                loading={loading}
+                loading={loading} disabled={loading}
                 contentStyle={{ paddingVertical: 8 }}
             >
                 {initialData ? "Update Investment" : "Create Investment"}
             </Button>
 
-        </View>
+        </ScrollView>
     );
 }

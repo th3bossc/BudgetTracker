@@ -1,151 +1,95 @@
-import { subscribeToExpenses } from "@/services/expense-service";
-import { subscribeToIncomes } from "@/services/income-service";
-import { subscribeToIous } from "@/services/iou-service";
-import { subscribeToInvestments } from "@/services/investment-service";
-import type { MonthlyAggregate } from "@/types/common";
-import { Expense, Income, Iou, Investment } from "@/types/schema";
-import { getMonthKey } from "@/utils/date";
-import { groupByMonth } from "@/utils/group-by-month";
-import { getIouOutstandingAmount, getIouRecoveredAmount } from "@/utils/iou";
 import { useEffect, useState } from "react";
+import { collection, doc, onSnapshot, orderBy, query, where, type Unsubscribe } from "firebase/firestore";
+import { db } from "@/services/firebase";
+import { useAuth } from "./use-auth";
 
 export interface DashboardSummary {
-    income: number;
-    expense: number;
-    investment: number;
-    expenseYetToGetBack: number;
-    netSavings: number;
-    cashflow: number;
+    income: number; expense: number; investment: number; expenseYetToGetBack: number; netSavings: number; cashflow: number;
 }
 
-export interface DashboardMonthlyData {
-    incomes: MonthlyAggregate[],
-    expenses: MonthlyAggregate[],
-    investments: MonthlyAggregate[],
-}
+const families = ["expenses", "incomes", "investments", "ious", "repayments"] as const;
+type Family = typeof families[number];
+type Row = { id: string; title: string; amount: number; time: number; family: Family };
+type Part = { total: number; recent: Row[]; cached: boolean };
+type Result = { parts: Partial<Record<Family, Part>>; compacted?: boolean; error?: string };
+type Listener = (result: Result) => void;
+const active = new Map<string, { listeners: Set<Listener>; state: Result; stop: () => void }>();
 
-
-export type DashboardData = {
-    loading: boolean;
-    summary: DashboardSummary;
-    monthlyData: DashboardMonthlyData;
-}
-
-export const useDashboardData = (): DashboardData => {
-    const [computationLoadingStatus, setComputationLoadingStatus] = useState<boolean>(true);
-
-    const [summary, setSummary] = useState<DashboardSummary>({
-        income: 0,
-        expense: 0,
-        investment: 0,
-        expenseYetToGetBack: 0,
-        netSavings: 0,
-        cashflow: 0,
-    });
-
-    const [monthlyData, setMonthlyData] = useState<DashboardMonthlyData>({
-        incomes: [],
-        expenses: [],
-        investments: [],
-    });
-
-    const [incomes, setIncomes] = useState<Income[]>([]);
-    const [expenses, setExpenses] = useState<Expense[]>([]);
-    const [investments, setInvestments] = useState<Investment[]>([]);
-    const [ious, setIous] = useState<Iou[]>([]);
-
-    useEffect(() => {
-        const incomesUnsub = subscribeToIncomes(setIncomes);
-        const expensesUnsub = subscribeToExpenses(setExpenses);
-        const investmentsUnsub = subscribeToInvestments(setInvestments);
-        const iousUnsub = subscribeToIous(setIous);
-
-        return () => {
-            incomesUnsub();
-            expensesUnsub();
-            investmentsUnsub();
-            iousUnsub();
-        }
-    }, []);
-
-    useEffect(() => {
-        const fetchData = async () => {
-            try {
-                setComputationLoadingStatus(true);
-                const getIouMonthKey = (iou: Iou) => iou.createdMonthKey || iou.expenseMonthKey;
-
-                const currentMonth = getMonthKey(new Date());
-
-                const currentIncome = incomes
-                    .filter(i => i.monthKey == currentMonth)
-                    .reduce((sum, i) => sum + i.amount, 0);
-
-                const currentExpense = expenses
-                    .filter(i => i.monthKey == currentMonth)
-                    .reduce((sum, i) => sum + i.amount, 0);
-
-                const currentInvestments = investments
-                    .filter(i => i.monthKey == currentMonth)
-                    .reduce((sum, i) => sum + i.amount, 0);
-
-                const currentIouRecovered = ious
-                    .filter(i => getIouMonthKey(i) == currentMonth)
-                    .reduce((sum, i) => sum + getIouRecoveredAmount(i), 0);
-
-                const currentIouOutstanding = ious
-                    .filter(i => getIouMonthKey(i) == currentMonth)
-                    .reduce((sum, i) => sum + getIouOutstandingAmount(i), 0);
-
-                setSummary({
-                    income: currentIncome,
-                    expense: Math.max(currentExpense - currentIouRecovered, 0),
-                    investment: currentInvestments,
-                    expenseYetToGetBack: currentIouOutstanding,
-                    netSavings: currentIncome - currentExpense + currentIouRecovered,
-                    cashflow: currentIncome - currentExpense - currentInvestments + currentIouRecovered
-                })
-
-                const incomeAgg = groupByMonth(incomes).slice(0, 3);
-                const expenseAgg = groupByMonth(expenses).slice(0, 3);
-                const investmentAgg = groupByMonth(investments).slice(0, 3);
-                const iouAgg = groupByMonth(
-                    ious.map(iou => ({
-                        monthKey: getIouMonthKey(iou),
-                        amount: getIouRecoveredAmount(iou),
-                    }))
-                ).slice(0, 3);
-
-                const iouMonthKeyMap = new Map<string, number>();
-                iouAgg.forEach(item => iouMonthKeyMap.set(item.month, item.total));
-
-                const expenseWithRecoveredAgg = expenseAgg.map(({ month, total }) => ({
-                    month: month,
-                    total: Math.max(total - (iouMonthKeyMap.get(month) ?? 0), 0),
-                    auxiliaryTotal: ious
-                        .filter(iou => getIouMonthKey(iou) === month)
-                        .reduce((sum, iou) => sum + getIouOutstandingAmount(iou), 0),
-                }));
-
-                setMonthlyData({
-                    incomes: incomeAgg,
-                    expenses: expenseWithRecoveredAgg,
-                    investments: investmentAgg,
-                });
-            }
-            catch (error) {
-                console.error('Dashboard fetch error: ', error);
-            }
-            finally {
-                setComputationLoadingStatus(false);
-            }
-        }
-
-        void fetchData();
-    }, [incomes, expenses, investments, ious]);
-
-    return {
-        loading: computationLoadingStatus,
-        summary,
-        monthlyData,
+function subscribe(uid: string, month: string, listener: Listener) {
+    const key = uid + "/" + month;
+    let entry = active.get(key);
+    if (!entry) {
+        const [year, number] = month.split("-").map(Number);
+        const shared = { listeners: new Set<Listener>(), state: { parts: {} } as Result, stop: () => {} };
+        const emit = () => shared.listeners.forEach(notify => notify(shared.state));
+        const listen = (family: Family) => {
+            const field = family === "ious" ? "createdAt" : "date";
+            const scoped = query(collection(db, "users", uid, family), where(field, ">=", new Date(year, number - 1, 1)), where(field, "<", new Date(year, number, 1)), orderBy(field, "desc"));
+            return onSnapshot(scoped, { includeMetadataChanges: true }, snapshot => {
+                let total = 0;
+                const recent: Row[] = [];
+                for (const row of snapshot.docs) {
+                    const data = row.data();
+                    const amount = family === "ious" ? data.legacyRecoveredPaise ?? Math.max(0, Math.round((data.initialAmount ?? data.amountLeft) * 100) - Math.round(data.amountLeft * 100)) : family === "repayments" ? data.amountPaise ?? Math.round(data.amount * 100) : Math.round(data.amount * 100);
+                    if (!Number.isSafeInteger(amount)) {
+                        shared.state = { ...shared.state, error: "An entry has an invalid amount. Review it in Activity." };
+                        emit();
+                        return;
+                    }
+                    total += amount;
+                    if (family !== "ious" && family !== "repayments" && recent.length < 5) recent.push({ family, id: row.id, title: data.description || data.name || data.category?.name || data.source?.name || family, amount, time: data[field].toMillis() });
+                }
+                shared.state = { ...shared.state, parts: { ...shared.state.parts, [family]: { total, recent, cached: snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites } } };
+                emit();
+            }, error => { shared.state = { ...shared.state, error: error.message }; emit(); });
+        };
+        const raw = ["expenses","incomes","investments"] as const;
+        const stops = [listen("ious"),listen("repayments")];
+        let rawStops: Unsubscribe[] = [];
+        const now = new Date();
+        const eligible = new Date(year,number-1,1) < new Date(now.getFullYear(),now.getMonth()-5,1);
+        const listenRaw = () => { if (!rawStops.length) rawStops = raw.map(listen); };
+        if (!eligible) listenRaw();
+        else stops.push(onSnapshot(doc(db,"users",uid,"monthlySummaries",month),{includeMetadataChanges:true},snapshot=>{
+            const report=snapshot.get("report");
+            if (snapshot.exists()) {
+                rawStops.forEach(stop=>stop()); rawStops=[];
+                if(report?.version!==1 || report.currency!=="INR" || report.month!==month || !raw.every(family=>Number.isSafeInteger(report.totals?.[family]?.paise))){
+                    shared.state={...shared.state,error:"Unsupported or incomplete monthly summary."};emit();return;
+                }
+                const parts={...shared.state.parts};
+                for(const family of raw) parts[family]={total:report.totals[family].paise,recent:[],cached:snapshot.metadata.fromCache};
+                shared.state={...shared.state,parts,compacted:true};emit();
+            } else if (!snapshot.metadata.fromCache) {
+                if(shared.state.compacted){
+                    const parts={...shared.state.parts};for(const family of raw)delete parts[family];
+                    shared.state={...shared.state,parts,compacted:false};emit();
+                }
+                listenRaw();
+            } else if (!shared.state.compacted) listenRaw();
+        },error=>{shared.state={...shared.state,error:error.message};emit();}));
+        shared.stop = () => [...stops,...rawStops].forEach(stop => stop());
+        active.set(key, shared);
+        entry = shared;
     }
+    const current = entry;
+    current.listeners.add(listener);
+    listener(current.state);
+    return () => {
+        current.listeners.delete(listener);
+        if (!current.listeners.size) { current.stop(); active.delete(key); }
+    };
+}
+
+export function useDashboardData(month: string) {
+    const uid = useAuth().user?.uid;
+    const key = uid + "/" + month;
+    const [snapshot, setSnapshot] = useState<{key: string; result: Result}>();
+    useEffect(() => uid ? subscribe(uid, month, result => setSnapshot({ key, result })) : undefined, [uid, key, month]);
+    const result = snapshot?.key === key ? snapshot.result : undefined;
+    const parts = Object.values(result?.parts ?? {});
+    return { loading: parts.length < families.length, compacted: result?.compacted, error: result?.error, cached: parts.some(part => part.cached),
+        gross: result?.parts.expenses?.total ?? 0, recovery: (result?.parts.ious?.total ?? 0) + (result?.parts.repayments?.total ?? 0),
+        income: result?.parts.incomes?.total ?? 0, investment: result?.parts.investments?.total ?? 0,
+        recent: parts.flatMap(part => part.recent).sort((first, second) => second.time - first.time).slice(0, 5) };
 }

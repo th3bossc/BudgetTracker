@@ -1,3 +1,4 @@
+import { Text as ErrorText } from "react-native-paper";
 import BankAccountForm from "@/components/forms/bank-account-form";
 import { addBankAccount } from "@/services/bank-account-service";
 import type { BankAccountCreateInput } from "@/types/create";
@@ -11,13 +12,14 @@ export default function CreateBankAccountPage() {
     const theme = useTheme();
     const [loading, setLoading] = useState(false);
 
+    const [saveError, setSaveError] = useState("");
     const handleSubmit = async (data: BankAccountCreateInput) => {
         try {
             setLoading(true);
             await addBankAccount(data);
             router.back();
         } catch (error) {
-            console.error("Create bank account failed:", error);
+            setSaveError(error instanceof Error ? error.message : "Could not save. Please try again.");
         } finally {
             setLoading(false);
         }
@@ -37,6 +39,7 @@ export default function CreateBankAccountPage() {
                     backgroundColor: theme.colors.background,
                 }}
             >
+                {!!saveError && <ErrorText accessibilityRole="alert">{saveError}</ErrorText>}
                 <BankAccountForm
                     onSubmit={handleSubmit}
                     loading={loading}

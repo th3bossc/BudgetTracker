@@ -1,8 +1,9 @@
 import { initializeApp } from 'firebase/app';
-import { getFirestore } from 'firebase/firestore';
+import { connectFirestoreEmulator,getFirestore } from 'firebase/firestore';
 import {
   Auth,
   getAuth,
+  connectAuthEmulator,
   initializeAuth,
 } from 'firebase/auth';
 import * as FirebaseAuth from 'firebase/auth';
@@ -19,7 +20,11 @@ const firebaseConfig = {
 }
 
 
-const app =  initializeApp(firebaseConfig);
+export const demoCompactionEnabled =
+    __DEV__ &&
+    process.env.EXPO_PUBLIC_COMPACTION_DEMO === "1" &&
+    firebaseConfig.projectId === "demo-budgettracker";
+const app = initializeApp(demoCompactionEnabled ? {projectId:"demo-budgettracker",apiKey:"demo-key",appId:"demo-app",authDomain:"localhost"} : firebaseConfig);
 export const db = getFirestore(app);
 
 let auth: Auth;
@@ -46,4 +51,8 @@ if (Platform.OS === 'web') {
     }
 }
 
+if(demoCompactionEnabled){
+    connectAuthEmulator(auth,"http://127.0.0.1:9199",{disableWarnings:true});
+    connectFirestoreEmulator(db,"127.0.0.1",8180);
+}
 export { auth };

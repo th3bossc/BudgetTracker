@@ -1,3 +1,4 @@
+import { Text as ErrorText } from "react-native-paper";
 import IncomeForm from "@/components/forms/income-form";
 import { addIncome } from "@/services/income-service";
 import type { IncomeCreateInput } from "@/types/create";
@@ -15,11 +16,14 @@ export default function CreateIncomePage() {
   const theme = useTheme();
   const [loading, setLoading] = useState(false);
 
+  const [saveError, setSaveError] = useState("");
   const handleSubmit = async (data: IncomeCreateInput) => {
     try {
       setLoading(true);
       await addIncome(data);
       router.back();
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "Could not save. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -33,12 +37,13 @@ export default function CreateIncomePage() {
       </Appbar.Header>
 
       <Surface
-        style={{
+        style={{ width: "100%", maxWidth: 560, alignSelf: "center",
           flex: 1,
           padding: 20,
           backgroundColor: theme.colors.background,
         }}
       >
+        {!!saveError && <ErrorText accessibilityRole="alert">{saveError}</ErrorText>}
         <IncomeForm
           onSubmit={handleSubmit}
           loading={loading}

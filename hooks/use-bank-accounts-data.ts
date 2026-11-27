@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { useArchivedMonths } from "./use-archived-months";
+import { rawOnly, archivedBankMovements } from "@/utils/archived-months";
 import {
     AccountTransfer,
     BankAccount,
@@ -14,12 +16,13 @@ import { subscribeToBankAccounts } from "@/services/bank-account-service";
 import { subscribeToIncomes } from "@/services/income-service";
 import { subscribeToExpenses } from "@/services/expense-service";
 import { subscribeToInvestments } from "@/services/investment-service";
-import { subscribeToIous } from "@/services/iou-service";
+import { subscribeToReportingIous as subscribeToIous } from "@/services/iou-service";
 import { subscribeToAccountTransfers } from "@/services/account-transfer-service";
 import { subscribeToPaymentMethods } from "@/services/payment-method-service";
 import { subscribeToBankAccountBalanceAdjustments } from "@/services/bank-account-balance-adjustment-service";
 import { subscribeToCreditCardPayments } from "@/services/credit-card-payment-service";
-import { getIouRecoveredAmount } from "@/utils/iou";
+import { bankMovements, projection } from "@/utils/bank-ledger";
+import { dateKey } from "@/utils/reminders";
 
 export interface BankAccountComputed extends BankAccount {
     currentBalance: number;
@@ -38,10 +41,14 @@ export interface AccountMonthlyFlow {
 }
 
 export const useBankAccountsData = (monthKey?: string) => {
+    const archive=useArchivedMonths();
     const [accounts, setAccounts] = useState<BankAccount[]>([]);
-    const [incomes, setIncomes] = useState<Income[]>([]);
-    const [expenses, setExpenses] = useState<Expense[]>([]);
-    const [investments, setInvestments] = useState<Investment[]>([]);
+    const [allIncomes, setIncomes] = useState<Income[]>([]);
+    const incomes=useMemo(()=>rawOnly(allIncomes,archive.reports),[allIncomes,archive.reports]);
+    const [allExpenses, setExpenses] = useState<Expense[]>([]);
+    const expenses=useMemo(()=>rawOnly(allExpenses,archive.reports),[allExpenses,archive.reports]);
+    const [allInvestments, setInvestments] = useState<Investment[]>([]);
+    const investments=useMemo(()=>rawOnly(allInvestments,archive.reports),[allInvestments,archive.reports]);
     const [ious, setIous] = useState<Iou[]>([]);
     const [transfers, setTransfers] = useState<AccountTransfer[]>([]);
     const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
@@ -50,16 +57,21 @@ export const useBankAccountsData = (monthKey?: string) => {
     const [initialLoading, setInitialLoading] = useState<boolean>(true);
 
     useEffect(() => {
-        const accountsUnsub = subscribeToBankAccounts(setAccounts);
-        const incomesUnsub = subscribeToIncomes(setIncomes);
-        const expensesUnsub = subscribeToExpenses(setExpenses);
-        const investmentsUnsub = subscribeToInvestments(setInvestments);
-        const iousUnsub = subscribeToIous(setIous);
-        const transfersUnsub = subscribeToAccountTransfers(setTransfers);
-        const methodsUnsub = subscribeToPaymentMethods(setPaymentMethods);
-        const creditCardPaymentsUnsub = subscribeToCreditCardPayments(setCreditCardPayments);
-        const adjustmentsUnsub = subscribeToBankAccountBalanceAdjustments(setAdjustments);
-        setInitialLoading(false);
+        const waiting = new Set(["setAccounts", "setIncomes", "setExpenses", "setInvestments", "setIous", "setTransfers", "setPaymentMethods", "setCreditCardPayments", "setAdjustments"]);
+        const ready = <Value,>(name: string, save: (value: Value) => void) => (value: Value) => {
+            save(value);
+            waiting.delete(name);
+            if (!waiting.size) setInitialLoading(false);
+        };
+        const accountsUnsub = subscribeToBankAccounts(ready("setAccounts", setAccounts));
+        const incomesUnsub = subscribeToIncomes(ready("setIncomes", setIncomes));
+        const expensesUnsub = subscribeToExpenses(ready("setExpenses", setExpenses));
+        const investmentsUnsub = subscribeToInvestments(ready("setInvestments", setInvestments));
+        const iousUnsub = subscribeToIous(ready("setIous", setIous));
+        const transfersUnsub = subscribeToAccountTransfers(ready("setTransfers", setTransfers));
+        const methodsUnsub = subscribeToPaymentMethods(ready("setPaymentMethods", setPaymentMethods));
+        const creditCardPaymentsUnsub = subscribeToCreditCardPayments(ready("setCreditCardPayments", setCreditCardPayments));
+        const adjustmentsUnsub = subscribeToBankAccountBalanceAdjustments(ready("setAdjustments", setAdjustments));
 
         return () => {
             accountsUnsub();
@@ -92,90 +104,12 @@ export const useBankAccountsData = (monthKey?: string) => {
         }, {});
     }, [paymentMethods]);
 
-    const accountsWithBalance = useMemo<BankAccountComputed[]>(() => {
-        return accounts
-            .map((account) => {
-                let currentBalance = account.openingBalance ?? 0;
-
-                incomes.forEach((income) => {
-                    if (income.bankAccount?.id === account.id) {
-                        currentBalance += income.amount;
-                    }
-                });
-
-                expenses.forEach((expense) => {
-                    const expenseAccountId = paymentMethodToAccountIdMap[expense.paymentMethod.id];
-                    const method = paymentMethodMap[expense.paymentMethod.id];
-                    if (expenseAccountId === account.id && !method?.isCreditCard) {
-                        currentBalance -= expense.amount;
-                    }
-                });
-
-                investments.forEach((investment) => {
-                    const paymentMethodId = investment.paymentMethod?.id;
-                    if (!paymentMethodId) {
-                        return;
-                    }
-
-                    const investmentAccountId = paymentMethodToAccountIdMap[paymentMethodId];
-                    const method = paymentMethodMap[paymentMethodId];
-                    if (investmentAccountId === account.id && !method?.isCreditCard) {
-                        currentBalance -= investment.amount;
-                    }
-                });
-
-                ious.forEach((iou) => {
-                    const iouAccountId = paymentMethodToAccountIdMap[iou.paymentMethod.id];
-                    const method = paymentMethodMap[iou.paymentMethod.id];
-                    if (iouAccountId === account.id && !method?.isCreditCard) {
-                        const recovered = getIouRecoveredAmount(iou);
-                        currentBalance += recovered;
-                    }
-                });
-
-                creditCardPayments.forEach((payment) => {
-                    if (payment.bankAccount.id === account.id) {
-                        currentBalance -= payment.amount;
-                    }
-                });
-
-                transfers.forEach((transfer) => {
-                    if (transfer.fromBankAccount.id === account.id) {
-                        currentBalance -= transfer.amount;
-                    }
-
-                    if (transfer.toBankAccount.id === account.id) {
-                        currentBalance += transfer.amount;
-                    }
-                });
-
-                adjustments.forEach((adjustment) => {
-                    if (adjustment.bankAccount.id === account.id) {
-                        currentBalance += adjustment.amount;
-                    }
-                });
-
-                return {
-                    ...account,
-                    currentBalance,
-                    isBelowMinimum: typeof account.minimumBalance === "number"
-                        ? currentBalance < account.minimumBalance
-                        : false,
-                };
-            })
-            .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
-    }, [
-        accounts,
-        adjustments,
-        creditCardPayments,
-        expenses,
-        incomes,
-        investments,
-        ious,
-        paymentMethodMap,
-        paymentMethodToAccountIdMap,
-        transfers,
-    ]);
+    const movements = useMemo(() => [...archivedBankMovements(archive.reports.values()),...bankMovements({expenses,incomes,investments,paymentMethods,creditCardPayments,transfers,adjustments,ious})],[archive.reports,expenses,incomes,investments,paymentMethods,creditCardPayments,transfers,adjustments,ious]);
+    const today = dateKey(new Date());
+    const accountsWithBalance = useMemo<BankAccountComputed[]>(() => accounts.map(account=>{
+        const currentBalance=projection(account.openingBalance,account.id,today,today,movements,[]).start/100;
+        return {...account,currentBalance,isBelowMinimum:typeof account.minimumBalance==="number" && currentBalance<account.minimumBalance};
+    }).sort((first,second)=>second.createdAt.getTime()-first.createdAt.getTime()),[accounts,today,movements]);
 
     const monthlyFlowByAccountId = useMemo<Record<string, AccountMonthlyFlow>>(() => {
         if (!monthKey) {
@@ -293,8 +227,19 @@ export const useBankAccountsData = (monthKey?: string) => {
             flow.netFlow += adjustment.amount;
         });
 
+        for (const row of movements) {
+            if ((row.id.startsWith("ious/") || row.id.startsWith("repayments/")) && row.day.slice(0,7)===monthKey && init[row.bank]) init[row.bank].netFlow+=row.paise/100;
+        }
+        const summary=archive.reports.get(monthKey);
+        if(summary)for(const [id,paise] of Object.entries(summary.bankDelta)){
+            if(!init[id])continue;
+            init[id].netFlow+=paise/100;init[id].incomeIn+=(summary.bankFlow.incomes[id]??0)/100;
+            init[id].expenseOut+=(summary.bankFlow.expenses[id]??0)/100;init[id].investmentOut+=(summary.bankFlow.investments[id]??0)/100;
+        }
         return init;
     }, [
+        archive.reports,
+        movements,
         monthKey,
         accounts,
         adjustments,
@@ -312,7 +257,7 @@ export const useBankAccountsData = (monthKey?: string) => {
             return accountsWithBalance.filter(account => !account.isArchived);
         }
 
-        const referencedAccountIds = new Set<string>();
+        const referencedAccountIds = new Set(Object.keys(archive.reports.get(monthKey)?.bankDelta??{}));
         incomes
             .filter(income => income.monthKey === monthKey && income.bankAccount?.id)
             .forEach(income => referencedAccountIds.add(income.bankAccount!.id));
@@ -344,13 +289,14 @@ export const useBankAccountsData = (monthKey?: string) => {
             const iouMonthKey = iou.createdMonthKey || iou.expenseMonthKey;
             if (iouMonthKey !== monthKey) return;
 
-            const accountId = paymentMethodToAccountIdMap[iou.paymentMethod.id];
+            const accountId = iou.reportingBankId || paymentMethodToAccountIdMap[iou.paymentMethod.id];
             if (accountId) referencedAccountIds.add(accountId);
         });
 
         return accountsWithBalance.filter(account => !account.isArchived || referencedAccountIds.has(account.id));
     }, [
         accountsWithBalance,
+        archive.reports,
         adjustments,
         creditCardPayments,
         expenses,
@@ -363,7 +309,8 @@ export const useBankAccountsData = (monthKey?: string) => {
     ]);
 
     return {
-        loading: initialLoading,
+        movements, paymentMethods,
+        loading: initialLoading || archive.pending, archiveError:archive.error,
         accounts: visibleAccounts,
         archivedAccounts: accountsWithBalance.filter(account => account.isArchived),
         monthlyFlowByAccountId,

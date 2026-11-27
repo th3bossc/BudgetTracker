@@ -1,3 +1,4 @@
+import { useArchivedMonths } from "./use-archived-months";
 import { CategoryBudget, Expense, ExpenseCategory, Income, Iou, Investment } from "@/types/schema";
 import { DashboardSummary } from "./use-dashboard-data";
 import { useEffect, useMemo, useState } from "react";
@@ -6,7 +7,7 @@ import { subscribeToMonthlyBudgets } from "@/services/category-budget-service";
 import { subscribeToExpenses } from "@/services/expense-service";
 import { subscribeToInvestments } from "@/services/investment-service";
 import { subscribeToIncomes } from "@/services/income-service";
-import { subscribeToIous } from "@/services/iou-service";
+import { subscribeToReportingIous as subscribeToIous } from "@/services/iou-service";
 import { getIouOutstandingAmount, getIouRecoveredAmount } from "@/utils/iou";
 
 export interface BudgetUsed {
@@ -23,6 +24,9 @@ interface MonthlyBudgetData {
 }
 
 export const useMonthlyBudgetData = (monthKey: string): MonthlyBudgetData => {
+    const archive=useArchivedMonths();
+    const frozen=archive.reports.get(monthKey);
+    const linked=useMemo(()=>new Map(Array.from(archive.reports.values()).flatMap(report=>Object.entries(report.linkedExpenses))),[archive.reports]);
     const [computationLoadingStatus, setComputationLoadingStatus] = useState<boolean>(false);
 
     const [summary, setSummary] = useState<DashboardSummary>({
@@ -110,15 +114,15 @@ export const useMonthlyBudgetData = (monthKey: string): MonthlyBudgetData => {
                     return categoryByNormalizedName[normalizedName]?.id ?? null;
                 };
 
-                const currentIncome = incomes
+                const currentIncome = frozen ? frozen.totals.incomes.paise/100 : incomes
                     .filter(i => i.monthKey == monthKey)
                     .reduce((sum, i) => sum + i.amount, 0);
 
-                const currentExpense = expenses
+                const currentExpense = frozen ? frozen.totals.expenses.paise/100 : expenses
                     .filter(i => i.monthKey == monthKey)
                     .reduce((sum, i) => sum + i.amount, 0);
 
-                const currentInvestments = investments
+                const currentInvestments = frozen ? frozen.totals.investments.paise/100 : investments
                     .filter(i => i.monthKey == monthKey)
                     .reduce((sum, i) => sum + i.amount, 0);
 
@@ -132,7 +136,7 @@ export const useMonthlyBudgetData = (monthKey: string): MonthlyBudgetData => {
 
                 setSummary({
                     income: currentIncome,
-                    expense: Math.max(currentExpense - currentIouRecovered, 0),
+                    expense: currentExpense - currentIouRecovered,
                     investment: currentInvestments,
                     expenseYetToGetBack: currentIouOutstanding,
                     netSavings: currentIncome - currentExpense + currentIouRecovered,
@@ -158,10 +162,7 @@ export const useMonthlyBudgetData = (monthKey: string): MonthlyBudgetData => {
                         return acc;
 
                     const expense = expensesById[iou.expense.id];
-                    if (!expense)
-                        return acc;
-
-                    const resolvedCategoryId = resolveCategoryId(expense.category);
+                    const resolvedCategoryId = linked.get(iou.expense.id)?.category ?? resolveCategoryId(expense?.category);
                     if (!resolvedCategoryId)
                         return acc;
 
@@ -175,10 +176,7 @@ export const useMonthlyBudgetData = (monthKey: string): MonthlyBudgetData => {
                         return acc;
 
                     const expense = expensesById[iou.expense.id];
-                    if (!expense)
-                        return acc;
-
-                    const resolvedCategoryId = resolveCategoryId(expense.category);
+                    const resolvedCategoryId = linked.get(iou.expense.id)?.category ?? resolveCategoryId(expense?.category);
                     if (!resolvedCategoryId)
                         return acc;
 
@@ -187,7 +185,7 @@ export const useMonthlyBudgetData = (monthKey: string): MonthlyBudgetData => {
                     return acc;
                 }, {});
 
-                const referencedCategoryIds = new Set<string>();
+                const referencedCategoryIds = new Set([...Object.keys(frozen?.breakdown.category??{}),...Object.keys(iouRecoveredByCategory),...Object.keys(iouOutstandingByCategory)]);
                 budgets.forEach(budget => {
                     const categoryId = resolveCategoryId(budget.category);
                     if (categoryId) referencedCategoryIds.add(categoryId);
@@ -209,16 +207,16 @@ export const useMonthlyBudgetData = (monthKey: string): MonthlyBudgetData => {
                 const budgetUsedInfo: BudgetUsed[] = categories
                     .filter(category => !category.isArchived || referencedCategoryIds.has(category.id))
                     .map(c => {
-                    const totalSpent = expenses
+                    const totalSpent = frozen ? (frozen.breakdown.category[c.id]??0)/100 : expenses
                         .filter(i => i.monthKey == monthKey && resolveCategoryId(i.category) == c.id)
                         .reduce((sum, i) => sum + i.amount, 0);
 
                     const amountYetToGetBack = iouOutstandingByCategory[c.id] ?? 0;
                     const totalRecovered = iouRecoveredByCategory[c.id] ?? 0;
                     const amountUsed = totalSpent - totalRecovered;
-                    const budget = budgetsMap[c.id]?.amount ?? 0;
+                    const budget = frozen ? (frozen.limits['category/'+c.id]??0)/100 : budgetsMap[c.id]?.amount ?? 0;
                     return {
-                        category: c,
+                        category: frozen ? {...c,name:frozen.names['expenses/'+c.id]??c.name} : c,
                         amountUsed,
                         budget,
                         amountYetToGetBack,
@@ -236,10 +234,10 @@ export const useMonthlyBudgetData = (monthKey: string): MonthlyBudgetData => {
         }
 
         void fetchData();
-    }, [financeConfigLoadingStatus, monthKey, incomes, expenses, investments, ious, budgets, categories]);
+    }, [linked, frozen, financeConfigLoadingStatus, monthKey, incomes, expenses, investments, ious, budgets, categories]);
 
     return {
-        loading,
+        loading: loading || archive.pending,
         budgetUsed,
         summary,
     }

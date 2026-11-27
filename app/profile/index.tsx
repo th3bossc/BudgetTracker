@@ -1,7 +1,7 @@
 import { useAuth } from "@/hooks/use-auth";
 import { useRouter } from "expo-router";
 import { useCallback } from "react";
-import { View } from "react-native";
+import { ScrollView } from "react-native";
 import { Appbar, Button, Card, Divider, List, Text, useTheme } from "react-native-paper";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -22,10 +22,10 @@ const ProfilePage = () => {
         <SafeAreaView style={{ flexGrow: 1, backgroundColor: theme.colors.background }}>
             <Appbar.Header statusBarHeight={0}>
                 <Appbar.BackAction onPress={backAction} />
-                <Appbar.Content title="Profile" />
+                <Appbar.Content title="Settings" />
             </Appbar.Header>
 
-            <View style={{ padding: 16, gap: 16 }}>
+            <ScrollView contentContainerStyle={{ padding: 16, gap: 16, width: "100%", maxWidth:560, alignSelf:"center" }}>
 
                 {/* User Info */}
                 <Card>
@@ -50,6 +50,10 @@ const ProfilePage = () => {
                             Manage
                         </Text>
 
+                        <List.Item title="Data & storage" description="Preview and verify a local monthly backup" onPress={() => router.push("/profile/storage" as never)} />
+                        <Divider />
+                        <List.Item title="Reminders" description="Choose frequency, delivery time and deadlines" onPress={() => router.push("/profile/reminders" as never)} />
+                        <Divider />
                         <List.Item
                             title="Expense Categories"
                             left={(props) => (
@@ -100,7 +104,7 @@ const ProfilePage = () => {
                     Logout
                 </Button>
 
-            </View>
+            </ScrollView>
         </SafeAreaView>
     )
 }

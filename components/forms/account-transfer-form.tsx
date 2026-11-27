@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { View, Platform } from "react-native";
+import { ScrollView } from "react-native";
 import { Button, Divider, HelperText, TextInput } from "react-native-paper";
-import DateTimePicker from "@react-native-community/datetimepicker";
+import TransactionDate from "@/components/form-fields/transaction-date";
 import { Dropdown } from "@/components/form-fields/keyboard-aware-dropdown";
 import { useFinanceConfig } from "@/hooks/use-finance-config";
 import { useRouter } from "expo-router";
@@ -12,12 +12,14 @@ import { getSelectableOptions } from "@/utils/archived-options";
 
 interface Props {
     initialData?: AccountTransfer;
+    defaultFromId?: string;
     onSubmit: ((data: AccountTransferCreateInput) => Promise<void>) | ((data: AccountTransferUpdateInput) => Promise<void>);
     loading?: boolean;
 }
 
 export default function AccountTransferForm({
     initialData,
+    defaultFromId,
     onSubmit,
     loading,
 }: Props) {
@@ -25,7 +27,7 @@ export default function AccountTransferForm({
     const { bankAccounts } = useFinanceConfig();
 
     const [fromBankAccountId, setFromBankAccountId] = useState(
-        initialData?.fromBankAccount.id ?? ""
+        initialData?.fromBankAccount.id ?? defaultFromId ?? ""
     );
     const [toBankAccountId, setToBankAccountId] = useState(
         initialData?.toBankAccount.id ?? ""
@@ -33,7 +35,6 @@ export default function AccountTransferForm({
     const [amount, setAmount] = useState(initialData?.amount?.toString() ?? "");
     const [description, setDescription] = useState(initialData?.description ?? "");
     const [date, setDate] = useState<Date>(initialData?.date ?? new Date());
-    const [showDatePicker, setShowDatePicker] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
     const getBankAccountOptions = (selectedId: string) => [
@@ -72,7 +73,7 @@ export default function AccountTransferForm({
     };
 
     return (
-        <View style={{ gap: 24 }}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 16, paddingBottom: 24 }}>
             <Dropdown
                 label="From Account"
                 mode="outlined"
@@ -126,27 +127,7 @@ export default function AccountTransferForm({
                 mode="outlined"
             />
 
-            <TextInput
-                label="Date"
-                value={date.toDateString()}
-                mode="outlined"
-                right={<TextInput.Icon icon="calendar" />}
-                onPressIn={() => setShowDatePicker(true)}
-            />
-
-            {showDatePicker && (
-                <DateTimePicker
-                    value={date}
-                    mode="date"
-                    display={Platform.OS === "ios" ? "inline" : "default"}
-                    onChange={(_, selectedDate) => {
-                        setShowDatePicker(false);
-                        if (selectedDate) {
-                            setDate(selectedDate);
-                        }
-                    }}
-                />
-            )}
+            <TransactionDate date={date} onChange={setDate}/>
 
             {error && (
                 <HelperText type="error" visible>
@@ -159,11 +140,11 @@ export default function AccountTransferForm({
             <Button
                 mode="contained"
                 onPress={handleSubmit}
-                loading={loading}
+                loading={loading} disabled={loading}
                 contentStyle={{ paddingVertical: 8 }}
             >
                 {initialData ? "Update Transfer" : "Create Transfer"}
             </Button>
-        </View>
+        </ScrollView>
     );
 }

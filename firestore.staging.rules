@@ -1,0 +1,39 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid}/{document=**} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+    }
+    match /users/{uid} {
+      function owner() { return request.auth != null && request.auth.uid == uid; }
+      function lockPath() { return /databases/$(database)/documents/users/$(uid)/maintenance/active; }
+      function unlocked() { return !exists(lockPath()); }
+      function outside(data) {
+        let lock = get(lockPath()).data;
+        return data.date is timestamp && (data.date < lock.start || data.date >= lock.end)
+          && data.get('monthKey', '') != lock.month;
+      }
+      function openRow(data) { return unlocked() || outside(data); }
+      function raw(name) { return name in ['expenses','incomes','investments']; }
+      match /maintenance/active {
+        allow create: if owner()
+          && request.resource.data.keys().hasOnly(['operation','month','start','end','phase'])
+          && request.resource.data.operation is string && request.resource.data.operation.size() >= 16
+          && request.resource.data.phase == 'backup'
+          && request.resource.data.month.matches('[0-9]{4}-(0[1-9]|1[0-2])')
+          && request.resource.data.start is timestamp && request.resource.data.end is timestamp
+          && request.resource.data.start < request.resource.data.end;
+        allow delete: if owner() && resource.data.phase == 'backup';
+      }
+      match /{family}/{id} {
+        allow create: if owner() && raw(family) && openRow(request.resource.data);
+        allow delete: if owner() && raw(family) && openRow(resource.data);
+        allow update: if owner() && raw(family) && openRow(resource.data) && openRow(request.resource.data);
+        allow write: if owner() && family in ['preferences','schedules','occurrences'];
+        allow write: if owner() && unlocked() && family in ['bankAccounts','paymentMethods','expenseCategories',
+          'incomeSources','investmentTypes','ious','repayments','bankAccountBalanceAdjustments','accountTransfers',
+          'creditCardPayments','budgets','paymentChannelBudgets','statements','reconciliations'];
+      }
+    }
+  }
+}
