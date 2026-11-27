@@ -56,6 +56,7 @@ await store.commit(
 const browser = await chromium.launch({ channel: "chrome" });
 try {
   const page = await browser.newPage({ timezoneId: "Asia/Kolkata" });
+  page.on("pageerror", error => console.log(error.message));
   await page.clock.install({ time: new Date("2024-02-29T18:00:00+05:30") });
   await page.addInitScript(() => {
     window.routeFades = 0;
@@ -165,6 +166,7 @@ try {
   for (const reducedMotion of ["no-preference", "reduce"]) {
     await page.emulateMedia({ reducedMotion });
     for (const back of ["app", "browser"]) {
+      console.log("Navigation", reducedMotion, back);
       await go("/activity");
       const search = page.getByLabel("Search this month");
       await search.fill("Fixture");
@@ -188,10 +190,10 @@ try {
       await button("Update Expense").waitFor();
       const draft = page.locator("input:visible").first();
       await draft.fill("19.25");
-      await button("Category").click();
+      await button("Category").press("Enter");
       await page
         .getByRole("menuitem", { name: "+ Add New Category" })
-        .click({ position: { x: 20, y: 20 } });
+        .press("Enter");
       await page
         .getByText("Create Category", { exact: true })
         .first()
