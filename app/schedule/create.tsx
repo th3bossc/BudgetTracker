@@ -70,7 +70,7 @@ export default function CreateSchedule() {
         cadence,
         original,
       );
-      router.back();
+      if(router.canGoBack())router.back();else router.replace("/plan");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not save schedule.");
     } finally {

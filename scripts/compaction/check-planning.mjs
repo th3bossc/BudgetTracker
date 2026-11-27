@@ -1,5 +1,6 @@
+import {createEngine} from "../../services/demo-compaction/engine.mjs";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash,randomUUID } from "node:crypto";
 import { chromium } from "playwright-core";
 import {
   loopbackStore,
@@ -26,6 +27,7 @@ await seedGoldenMonth(
   "2024-02",
 );
 await store.commit([
+  store.write("paymentChannelBudgets","jan-card",fields({monthKey:"2024-01",paymentMethod:{id:"card"},amount:1800})),
   store.write(
     "budgets",
     "jan",
@@ -76,6 +78,10 @@ try {
     (await store.get("budgets", "food")).fields.amount.integerValue,
     "1700",
   );
+  await go("/payment-channel-budget/2024-02");await click("Copy previous month");await see(/Replace.*2,000.*1,800/);
+  await click("Apply to draft");await click("Save Budgets for 2024-02");
+  await page.getByRole("button",{name:"Save Budgets for 2024-02"}).waitFor({state:"hidden"});
+  assert.equal((await store.get("paymentChannelBudgets","card")).fields.amount.integerValue,"1800");
   await go("/account/card?kind=card");
   await see(/Calculated charges.*1,200/);
   await page.getByRole("textbox").last().fill("1200");
@@ -101,6 +107,10 @@ try {
   await go("/accounts");
   await see(/9,751.00/);
   await see(/650.00 outstanding/);
+  const engine=createEngine(store,"2024-02",{uuid:randomUUID,hash:text=>createHash("sha256").update(text).digest("hex")});
+  await engine.begin();const backup=await engine.export();await engine.compact(backup);
+  await go("/account/card?kind=card");await see(/Finalized snapshot/);await click("View finalized entries");await see(/expense\/purchase/);
+  await engine.restore(backup);
   console.log(
     "Passed budget copy, finalized statement, linked payment, reconciliation adjustment and stored snapshot detail.",
   );

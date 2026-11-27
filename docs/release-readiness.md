@@ -11,7 +11,7 @@
 
 ## Reproduce locally
 
-Use Node 24, Java 21+, Firebase CLI, Chrome, and the dependencies installed from the lockfile. Keep the normal signed-in web app on port 8081. Use a separate working copy for the disposable preview on port 8195. In its local Expo environment set `EXPO_PUBLIC_COMPACTION_DEMO=1` and `EXPO_PUBLIC_FIREBASE_PROJECT_ID=demo-budgettracker`. Start it with `npx expo start --localhost --port 8195`. The browser tests route Firebase traffic to loopback emulators. The release rules test initializes the emulator-only release marker. Run the combined command in order against a fresh emulator.
+Use Node 24, Java 21+, Firebase CLI, Chrome, and the project dependencies installed with npm install. The repository ignores the npm lockfile. Record the installed versions when comparing timings across machines. Keep the normal signed-in web app on port 8081. Use a separate working copy for the disposable preview on port 8195. In its local Expo environment set `EXPO_PUBLIC_COMPACTION_DEMO=1` and `EXPO_PUBLIC_FIREBASE_PROJECT_ID=demo-budgettracker`. Start it with `npx expo start --localhost --port 8195`. The browser tests route Firebase traffic to loopback emulators. The release rules test initializes the emulator-only release marker. Run the combined command in order against a fresh emulator.
 
 ```sh
 npx tsc --noEmit

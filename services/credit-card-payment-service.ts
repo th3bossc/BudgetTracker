@@ -97,7 +97,7 @@ export const updateCreditCardPayment = async (
     paymentId: string,
     updates: CreditCardPaymentUpdateInput
 ) => {
-    await invalidateClosing(getCurrentUserId());
+    await invalidateClosing(getCurrentUserId(),updates.date,{family:TABLE_NAME,id:paymentId});
     const uid = getCurrentUserId();
     const payload: any = { ...updates };
 
@@ -112,7 +112,7 @@ export const updateCreditCardPayment = async (
 };
 
 export const deleteCreditCardPayment = async (paymentId: string) => {
-    await invalidateClosing(getCurrentUserId());
+    await invalidateClosing(getCurrentUserId(),undefined,{family:TABLE_NAME,id:paymentId});
     const uid = getCurrentUserId();
 
     await deleteDoc(

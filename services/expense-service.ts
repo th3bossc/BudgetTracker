@@ -82,7 +82,7 @@ export const updateExpense = async (
     expenseId: string,
     updates: ExpenseUpdateInput,
 ) => {
-    await invalidateClosing(getCurrentUserId());
+    await invalidateClosing(getCurrentUserId(),updates.date,{family:TABLE_NAME,id:expenseId});
     const uid = getCurrentUserId();
 
     const payload: any = { ...updates };
@@ -99,7 +99,7 @@ export const updateExpense = async (
 export const deleteExpense = async (
     expenseId: string,
 ) => {
-    await invalidateClosing(getCurrentUserId());
+    await invalidateClosing(getCurrentUserId(),undefined,{family:TABLE_NAME,id:expenseId});
     const uid = getCurrentUserId();
 
     await deleteDoc(

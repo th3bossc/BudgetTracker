@@ -90,7 +90,7 @@ export const updateInvestment = async (
     investmentId: string,
     updates: InvestmentUpdateInput,
 ) => {
-    await invalidateClosing(getCurrentUserId());
+    await invalidateClosing(getCurrentUserId(),updates.date,{family:TABLE_NAME,id:investmentId});
     const uid = getCurrentUserId();
 
     const payload: any = Object.fromEntries(
@@ -113,7 +113,7 @@ export const updateInvestment = async (
 export const deleteInvestment = async (
     investmentId: string,
 ) => {
-    await invalidateClosing(getCurrentUserId());
+    await invalidateClosing(getCurrentUserId(),undefined,{family:TABLE_NAME,id:investmentId});
     const uid = getCurrentUserId();
 
     await deleteDoc(

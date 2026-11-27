@@ -40,7 +40,7 @@ export type CheckpointState = {
   closing: Closing;
 };
 
-export async function invalidateClosing(uid: string, date?: Date) {
+export async function invalidateClosing(uid: string, date?: Date, original?:{family:string;id:string}) {
   const state = checkpointRef(uid);
   await runTransaction(db, async (tx) => {
     const snap = await tx.get(state);
@@ -50,8 +50,14 @@ export async function invalidateClosing(uid: string, date?: Date) {
       throw new Error(
         "Finish or cancel the account balance rebuild in Data & storage.",
       );
-    if (s.phase === "ready" && (!date || monthInIndia(date) <= s.through))
-      tx.update(state, { phase: "dirty" });
+    if(s.phase!=="ready")return;
+    let earliest=date;
+    if(original){
+      const row=await tx.get(doc(db,"users",uid,original.family,original.id));
+      const prior=row.get(original.family==="ious"?"createdAt":"date")?.toDate?.();
+      if(prior && (!earliest || prior<earliest))earliest=prior;
+    }
+    if(!earliest || monthInIndia(earliest)<=s.through)tx.update(state,{phase:"dirty"});
   });
 }
 export async function cancelBackfill() {

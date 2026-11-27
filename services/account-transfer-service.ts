@@ -87,7 +87,7 @@ export const updateAccountTransfer = async (
     transferId: string,
     updates: AccountTransferUpdateInput
 ) => {
-    await invalidateClosing(getCurrentUserId());
+    await invalidateClosing(getCurrentUserId(),updates.date,{family:TABLE_NAME,id:transferId});
     const uid = getCurrentUserId();
     const payload: any = { ...updates };
 
@@ -102,7 +102,7 @@ export const updateAccountTransfer = async (
 };
 
 export const deleteAccountTransfer = async (transferId: string) => {
-    await invalidateClosing(getCurrentUserId());
+    await invalidateClosing(getCurrentUserId(),undefined,{family:TABLE_NAME,id:transferId});
     const uid = getCurrentUserId();
 
     await deleteDoc(

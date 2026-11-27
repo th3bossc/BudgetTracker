@@ -85,7 +85,7 @@ export const updateBankAccountBalanceAdjustment = async (
     adjustmentId: string,
     updates: BankAccountBalanceAdjustmentUpdateInput
 ) => {
-    await invalidateClosing(getCurrentUserId());
+    await invalidateClosing(getCurrentUserId(),updates.date,{family:TABLE_NAME,id:adjustmentId});
     const uid = getCurrentUserId();
     const payload: any = { ...updates };
 
@@ -100,7 +100,7 @@ export const updateBankAccountBalanceAdjustment = async (
 };
 
 export const deleteBankAccountBalanceAdjustment = async (adjustmentId: string) => {
-    await invalidateClosing(getCurrentUserId());
+    await invalidateClosing(getCurrentUserId(),undefined,{family:TABLE_NAME,id:adjustmentId});
     const uid = getCurrentUserId();
 
     await deleteDoc(

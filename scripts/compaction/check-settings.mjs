@@ -87,6 +87,30 @@ try{
     reports=await reportContext.newPage();reports.on("pageerror",e=>{appErrors.push(e.message);console.error(e.message);});
     await reports.clock.setFixedTime(new Date("2024-09-30T18:00:00+05:30"));
     await verifyScreens("Raw");
+    const monitors=[];
+    for(const screen of ["home","plan","accounts"]){
+        const live=await reportContext.newPage();
+        await live.clock.setFixedTime(new Date(screen==="plan"?"2024-02-29T18:00:00+05:30":"2024-09-30T18:00:00+05:30"));
+        await live.goto("http://localhost:8195/"+screen);
+        if(screen==="plan")await live.getByRole("button",{name:"Budgets",exact:true}).click();
+        if(screen==="home")for(let i=0;i<7;i++)await live.getByRole("button",{name:"Previous month",exact:true}).click();
+        const pattern=screen==="plan"?/900.00.*spent.*1,500.00/:screen==="home"?/Gross spend.*1,200.00/:/700.00 outstanding/;
+        await live.getByText(pattern).first().waitFor();
+        const client=await reportContext.newCDPSession(live);
+        await client.send("Network.enable");await client.send("Network.emulateNetworkConditions",{offline:false,latency:250,downloadThroughput:256000,uploadThroughput:128000});
+        await live.evaluate(screen=>{
+            window.mismatches=[];window.matched=0;
+            const check=()=>{
+                const body=document.body.innerText,normalized=body.replaceAll(/\s+/g," ");
+                const values=screen==="home"?normalized.match(/Gross spend ₹ ([0-9,.]+)/):screen==="plan"?normalized.match(/₹ ([0-9,.]+) spent/):normalized.match(/Bank accounts.*?₹\s*([0-9,.]+)/);
+                const wanted=screen==="home"?"1,200.00":screen==="plan"?"900.00":"9,900.00";
+                if(values)window.matched++;
+                if(values&&values[1]!==wanted)window.mismatches.push(values[1]);
+            };
+            new MutationObserver(check).observe(document.body,{childList:true,subtree:true,characterData:true});check();
+        },screen);
+        monitors.push([screen,live]);
+    }
     await page.getByText("Data & storage",{exact:true}).click();
     await page.getByLabel("Ledger month",{exact:true}).fill(month);
     await click("Lock month for backup").catch(async error=>{throw new Error((await page.locator("body").innerText()).slice(-1200),{cause:error});});
@@ -104,6 +128,11 @@ try{
     await choose();await click("Resume restore");await text("State: restoring · checkpoint 55");
     await click("Resume restore");await text("Restore verified. Original rows are authoritative.");
     assert.deepEqual(await rawMonth(store,month),original);await verify("Restored"); await verifyScreens("Restored");
+    for(const [screen,live] of monitors){
+        assert.ok(await live.evaluate(()=>window.matched>0),screen+" did not observe financial values");
+        assert.deepEqual(await live.evaluate(()=>window.mismatches),[],screen+" presented an inconsistent amount during cutover");
+    }
+    console.log("Continuous Home, Plan and Accounts observers saw no intermediate amount mismatch under delayed network.");
     assert.deepEqual(appErrors,[]);
     console.log("Passed Settings download/reselection, reload during cleanup and restore, and exact 55-row restoration.");
 }finally{await browser.close();await rm(temp,{recursive:true,force:true});}

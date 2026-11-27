@@ -102,7 +102,7 @@ export const updateIou = async (
     iouId: string,
     updates: IouUpdateInput,
 ) => {
-    await invalidateClosing(getCurrentUserId());
+    await invalidateClosing(getCurrentUserId(),undefined,{family:TABLE_NAME,id:iouId});
     const uid = getCurrentUserId();
 
     const payload: any = { ...updates };
@@ -128,7 +128,7 @@ export const updateIou = async (
 };
 
 export const deleteIou = async (iouId: string) => {
-    await invalidateClosing(getCurrentUserId());
+    await invalidateClosing(getCurrentUserId(),undefined,{family:TABLE_NAME,id:iouId});
     const ref=doc(db,"users",getCurrentUserId(),TABLE_NAME,iouId);
     await runTransaction(db,async transaction=>{
         const row=await transaction.get(ref);

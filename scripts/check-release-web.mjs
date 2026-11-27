@@ -112,6 +112,21 @@ try {
       adjacent,
     }),
   );
+  await go("/plan");await click("Budgets");await click("Edit budgets");await click("Copy previous month");
+  await page.getByText("Review budget changes",{exact:true}).waitFor();await click("Close preview");
+  await go("/accounts");
+  await page.getByRole("button",{name:/QA N28 Card.*outstanding/}).first().click();
+  const charges=page.getByText(/^Calculated charges/);await charges.waitFor();
+  const closeValue=await page.getByRole("textbox").nth(1).inputValue();
+  const statement=page.getByText("Closed "+closeValue+" ·",{exact:false}).first();
+  if(!(await statement.count())){
+      const amount=(await charges.innerText()).match(/₹\s*([\d,.]+)/)[1].replaceAll(",","");
+      await page.getByRole("textbox").last().fill(amount);await click("Finalize statement");
+  }
+  await statement.waitFor();await page.reload();await statement.waitFor();
+  await statement.locator("..").getByRole("button",{name:"View finalized entries"}).click();
+  await page.getByText(/expense\//).first().waitFor();
+  console.log("Live QA card statement and its finalized entries survived reload; category copy preview was reviewed without changing limits.");
   if (out) await mkdir(out, { recursive: true });
   for (const width of [360, 1280])
     for (const colorScheme of ["light", "dark"]) {

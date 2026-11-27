@@ -160,16 +160,15 @@ try {
         ]),
         /PERMISSION_DENIED/,
       );
+      for(const [id,amount,expectedPhase] of [["current","5","ready"],["old-0","11","dirty"]]){
+        await page.goto(origin+"/income/"+id);
+        await page.getByRole("button",{name:"Update Income"}).waitFor();
+        await page.locator("input").first().fill(amount);
+        await page.getByRole("button",{name:"Update Income"}).click();
+        await page.getByRole("button",{name:"Update Income"}).waitFor({state:"hidden"});
+        assert.equal((await store.get("accountMaintenance","state")).fields.phase.stringValue,expectedPhase);
+      }
       await store.commit([
-        store.write(
-          "accountMaintenance",
-          "state",
-          { ...state.fields, phase: { stringValue: "dirty" } },
-          state,
-        ),
-      ]);
-      await store.commit([
-        store.write("incomes", "old-0", record("2024-08", 11), before),
         store.write("accountTransfers", "moved", {
           ...fields({
             amount: 20,

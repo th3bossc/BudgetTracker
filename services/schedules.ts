@@ -88,7 +88,7 @@ export async function saveSchedule(
     kind,
     title: template.description,
     cadence,
-    anchorDay: firstDate.getDate(),
+    anchorDay: original?.next === first && original.cadence === cadence ? original.anchorDay : firstDate.getDate(),
     next: first,
     template,
   };

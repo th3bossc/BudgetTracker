@@ -34,7 +34,7 @@ export default function BulkPaymentChannelBudgetEditPage() {
         setSaving(true);setError("");
         try{
         await saveBudgetDraft(monthKey,true,rows.map(row=>({...row,id:row.paymentMethodId,name:row.paymentMethodName})));
-        router.back();
+        if(router.canGoBack())router.back();else router.replace("/plan");
         }catch(e){setError(e instanceof Error?e.message:"Could not save budgets.");}finally{setSaving(false);}
     }, [rows, router, monthKey]);
 

@@ -34,7 +34,7 @@ export default function BulkBudgetEditPage() {
         setSaving(true);setError("");
         try{
         await saveBudgetDraft(monthKey,false,rows.map(row=>({...row,id:row.categoryId,name:row.categoryName})));
-        router.back();
+        if(router.canGoBack())router.back();else router.replace("/plan");
         }catch(e){setError(e instanceof Error?e.message:"Could not save budgets.");}finally{setSaving(false);}
     }, [rows, router, monthKey]);
 

@@ -43,7 +43,7 @@ export default function EditIncomePage() {
     try {
       setLoading(true);
       await updateIncome(id, data);
-      router.back();
+      if(router.canGoBack())router.back();else router.replace("/activity");
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : "Could not save. Please try again.");
     } finally {
