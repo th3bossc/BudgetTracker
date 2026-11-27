@@ -190,9 +190,8 @@ try {
       await draft.fill("19.25");
       await button("Category").click();
       await page
-        .getByText("+ Add New Category", { exact: true })
-        .last()
-        .click();
+        .getByRole("menuitem", { name: "+ Add New Category" })
+        .click({ position: { x: 20, y: 20 } });
       await page
         .getByText("Create Category", { exact: true })
         .first()
