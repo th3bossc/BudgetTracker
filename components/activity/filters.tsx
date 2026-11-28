@@ -24,7 +24,7 @@ function ChoiceField({
   );
   return (
     <View>
-      <Text variant="labelMedium">{choice.label}</Text>
+      <Text variant="labelMedium" style={{ margin: 8 }}>{choice.label}</Text>
       <Button
         mode="outlined"
         icon="chevron-down"
