@@ -4,7 +4,7 @@ export const defaultFilters = {
     source: "",
     investment: "",
     bank: "",
-    status: "",
+    showPaid: false,
     min: "",
     max: "",
     from: "",
@@ -56,9 +56,7 @@ export function matchesActivity(
         (!f.source || data.source?.id === f.source) &&
         (!f.investment || data.type?.id === f.investment) &&
         (!f.bank || banks.includes(f.bank)) &&
-        (!f.status ||
-            f.status ===
-                (data.isPaid || data.amountLeft === 0 ? "paid" : "open")) &&
+        (f.showPaid || !(data.isPaid || data.amountLeft === 0)) &&
         (!f.min || amount >= Number(f.min)) &&
         (!f.max || amount <= Number(f.max)) &&
         (!f.from || day >= f.from) &&

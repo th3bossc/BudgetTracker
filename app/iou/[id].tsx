@@ -2,6 +2,9 @@ import IouForm from "@/components/forms/iou-form";
 import { getIous, updateIou } from "@/services/iou-service";
 import type { IouUpdateInput } from "@/types/create";
 import type { Iou } from "@/types/schema";
+import { getExpenses } from "@/services/expense-service";
+import { useFinanceConfig } from "@/hooks/use-finance-config";
+import { formatCurrency } from "@/utils/number";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
@@ -13,22 +16,31 @@ import {
   useTheme,
 } from "react-native-paper";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { View } from "react-native";
 
 export default function EditIouPage() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const theme = useTheme();
+  const { paymentMethods } = useFinanceConfig();
 
   const [iou, setIou] = useState<Iou | null>(null);
+  const [expenseDescription, setExpenseDescription] = useState("");
   const [loading, setLoading] = useState(false);
   const [initialLoading, setInitialLoading] = useState(true);
 
   useEffect(() => {
     const fetchIou = async () => {
-      const ious = await getIous();
-      const found = ious.find(item => item.id === id);
-      setIou(found ?? null);
-      setInitialLoading(false);
+      try {
+        const [ious, expenses] = await Promise.all([getIous(), getExpenses()]);
+        const found = ious.find(item => item.id === id);
+        setIou(found ?? null);
+        setExpenseDescription(
+          expenses.find(item => item.id === found?.expense.id)?.description ?? "",
+        );
+      } finally {
+        setInitialLoading(false);
+      }
     };
 
     if (id) {
@@ -83,6 +95,24 @@ export default function EditIouPage() {
                 Record repayment
               </Button>
             )}
+
+            <View style={{ gap: 8 }}>
+              <Text variant="titleMedium">
+                {expenseDescription || `Expense #${iou.expense.id}`}
+              </Text>
+              <Text variant="bodyMedium">
+                Payment method: {paymentMethods.find(method => method.id === iou.paymentMethod.id)?.name ?? iou.paymentMethod.name ?? "Unknown method"}
+              </Text>
+              <Text variant="bodyMedium">
+                Original amount: {formatCurrency(iou.initialAmount)}
+              </Text>
+              <Text variant="bodyMedium">
+                Amount left: {formatCurrency(iou.amountLeft)}
+              </Text>
+              <Text variant="bodyMedium">
+                Created: {iou.createdAt.toLocaleDateString(undefined, { dateStyle: "medium" })}
+              </Text>
+            </View>
 
             {iou.legacyRecoveredPaise === undefined ? <IouForm
               initialData={iou}

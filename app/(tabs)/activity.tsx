@@ -11,6 +11,7 @@ import {
     Portal,
     Searchbar,
     Avatar,
+    Icon,
     useTheme,
     Text,
 } from "react-native-paper";
@@ -37,6 +38,7 @@ import { useArchivedMonths } from "@/hooks/use-archived-months";
 import { getMonthKey } from "@/utils/date";
 import { generateMonthOptions } from "@/utils/month-utils";
 import { formatCurrency } from "@/utils/number";
+import { Expense } from "@/types/schema";
 const sources = [
     ["expenses", "Expense", "expense", "−"],
     ["incomes", "Income", "income", "+"],
@@ -89,7 +91,11 @@ export default function Activity() {
                 ["expenses", "investments", "incomes"].includes(name)
             ),
     );
-    const sourceKey = active.map((s) => s[0]).join(",");
+    const streamSources =
+        kind === "ious" && !active.some((s) => s[0] === "expenses")
+            ? [...active, sources[0]]
+            : active;
+    const sourceKey = streamSources.map((s) => s[0]).join(",");
     useEffect(() => {
         if (!uid || !focused || archive.pending) return;
         let live = true;
@@ -152,6 +158,14 @@ export default function Activity() {
             );
         })
         .sort((a, b) => {
+            if (kind === "ious" && filters.showPaid) {
+                const paid = (entry: Entry) => {
+                    const data = entry.doc.data();
+                    return data.isPaid || data.amountLeft === 0;
+                };
+                const statusOrder = Number(paid(a)) - Number(paid(b));
+                if (statusOrder) return statusOrder;
+            }
             if (filters.sort === "oldest") return a.time - b.time;
             if (filters.sort === "newest") return b.time - a.time;
             const amount = (e: Entry) => Math.abs(entryAmount(e.doc.data()));
@@ -163,9 +177,20 @@ export default function Activity() {
             const d = entry.doc.data();
             const bank = (ref: typeof d.bankAccount) =>
                 lookup(ref, config.bankAccounts) || "Unknown account";
+            const iouExpense: Expense | undefined = entry.source[0] === "ious"
+                ? (streams.expenses?.find(
+                      (expense) => expense.doc.id === d.expense?.id,
+                  )?.doc.data() as Expense | undefined)
+                : undefined;
             const meta =
                 entry.source[0] === "accountTransfers"
                     ? bank(d.fromBankAccount) + " → " + bank(d.toBankAccount)
+                    : entry.source[0] === "ious"
+                    ? [
+                          iouExpense?.description,
+                          lookup(d.paymentMethod, config.paymentMethods),
+                        //   d.isPaid ? "Paid" : "Open",
+                      ].filter(Boolean).join(" · ")
                     : [
                           lookup(d.category, config.categories),
                           lookup(d.source, config.incomeSources),
@@ -196,11 +221,7 @@ export default function Activity() {
         config.incomeSources.find((r) => r.id === filters.source)?.name,
         config.investmentTypes.find((r) => r.id === filters.investment)?.name,
         config.bankAccounts.find((r) => r.id === filters.bank)?.name,
-        filters.status === "open"
-            ? "Outstanding"
-            : filters.status === "paid"
-            ? "Paid"
-            : undefined,
+        kind === "ious" && filters.showPaid ? "Paid IOUs included" : undefined,
         filters.min && "From " + formatCurrency(Number(filters.min)),
         filters.max && "Up to " + formatCurrency(Number(filters.max)),
         filters.from,
@@ -296,8 +317,22 @@ export default function Activity() {
                                 dateStyle: "medium",
                             },
                         );
+                        const data = entry.doc.data();
+                        const isPaidIou = entry.source[0] === "ious" &&
+                            (data.isPaid || data.amountLeft === 0);
+                        const previousData = i ? rows[i - 1].entry.doc.data() : undefined;
+                        const previousWasPaidIou = i > 0 && rows[i - 1].entry.source[0] === "ious" &&
+                            (previousData?.isPaid || previousData?.amountLeft === 0);
+                        const showPaidDivider = kind === "ious" && filters.showPaid && isPaidIou && !previousWasPaidIou;
                         return (
                             <View key={entry.doc.ref.path}>
+                                {showPaidDivider && (
+                                    <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 12, marginBottom: 4 }}>
+                                        <Divider style={{ flex: 1 }} />
+                                        <Text variant="labelMedium" style={{ color: colors.onSurfaceVariant }}>Paid IOUs</Text>
+                                        <Divider style={{ flex: 1 }} />
+                                    </View>
+                                )}
                                 {!byAmount &&
                                     (!i ||
                                         new Date(
@@ -354,13 +389,14 @@ export default function Activity() {
                                     titleStyle={{ fontWeight: "600" }}
                                     descriptionStyle={{
                                         color: colors.onSurfaceVariant,
+                                        marginRight: 12,
                                     }}
                                     title={title}
                                     description={
                                         byAmount ? date + " · " + meta : meta
                                     }
                                     titleNumberOfLines={2}
-                                    descriptionNumberOfLines={2}
+                                    descriptionNumberOfLines={1}
                                     onPress={() => {
                                         if (
                                             linkingIou &&
@@ -376,21 +412,26 @@ export default function Activity() {
                                         } else select(entry);
                                     }}
                                     right={() => (
-                                        <Text
-                                            numberOfLines={1}
-                                            style={{
-                                                alignSelf: "center",
-                                                fontWeight: "600",
-                                                color:
-                                                    entry.source[3] === "+"
-                                                        ? colors.primary
-                                                        : colors.onSurface,
-                                                fontVariant: ["tabular-nums"],
-                                                flexShrink: 0,
-                                            }}
-                                        >
-                                            {amount}
-                                        </Text>
+                                        <View style={{ flexDirection: "row", alignItems: "center", alignSelf: "center", gap: 8 }}>
+                                            {isPaidIou ? (
+                                                <Icon source="check" size={24} color={colors.primary} />
+                                            ) : (
+                                                <Text
+                                                    numberOfLines={1}
+                                                    style={{
+                                                        fontWeight: "600",
+                                                        color:
+                                                            entry.source[3] === "+"
+                                                                ? colors.primary
+                                                                : colors.onSurface,
+                                                        fontVariant: ["tabular-nums"],
+                                                        flexShrink: 0,
+                                                    }}
+                                                >
+                                                    {amount}
+                                                </Text>
+                                            )}
+                                        </View>
                                     )}
                                 />
                                 <Divider />

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ScrollView, View } from "react-native";
-import { Button, Dialog, Portal, Text, TextInput } from "react-native-paper";
+import { Button, Dialog, Portal, Switch, Text, TextInput } from "react-native-paper";
 import {
   defaultFilters,
   filterError,
@@ -46,19 +46,20 @@ type Props = {
   onClose: () => void;
   onApply: (month: string, kind: string, filters: ActivityFilters) => void;
 };
+type ListFilterKey = Exclude<keyof ActivityFilters, "showPaid">;
 export default function Filters(props: Props) {
   const [month, setMonth] = useState(props.month),
     [kind, setKind] = useState(props.kind);
   const [f, setFilters] = useState(props.filters),
     [error, setError] = useState("");
   const [choosing, setChoosing] = useState<Choice | null>(null);
-  function set(key: keyof ActivityFilters, value: string) {
+  function set(key: ListFilterKey, value: string) {
     setFilters((prev) => ({ ...prev, [key]: value }));
     setError("");
   }
   function list(
     label: string,
-    key: keyof ActivityFilters,
+    key: ListFilterKey,
     rows: { id: string; name: string; isArchived?: boolean }[],
   ) {
     return (
@@ -167,11 +168,19 @@ export default function Filters(props: Props) {
                   )}
                 {kind !== "ious" &&
                   list("Bank account", "bank", props.config.bankAccounts)}
-                {kind === "ious" &&
-                  list("IOU status", "status", [
-                    { id: "paid", name: "Paid" },
-                    { id: "open", name: "Outstanding" },
-                  ])}
+                {kind === "ious" && (
+                  <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                    <Text>Show paid IOUs</Text>
+                    <Switch
+                      accessibilityLabel="Show paid IOUs"
+                      value={f.showPaid}
+                      onValueChange={(value) => {
+                        setFilters((prev) => ({ ...prev, showPaid: value }));
+                        setError("");
+                      }}
+                    />
+                  </View>
+                )}
                 <View style={{ flexDirection: "row", gap: 10 }}>
                   {(["min", "max"] as const).map((key, i) => (
                     <TextInput
